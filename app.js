@@ -41,6 +41,34 @@ const SITES = {
     dead: [1, 2, 3].map(() => 'http://' + onion()),
 };
 
+// ------------------------------------------------------------
+// RANDOMIZED HIDING SPOTS: 6 of 9 methods are picked each run
+// and shuffled into a random segment order.
+// ------------------------------------------------------------
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const METHODS = shuffle(['doll', 'redact', 'jdoe', 'root', 'radio', 'mirror', 'b64', 'grep', 'vault']).slice(0, KEY_COUNT);
+const has = (m) => METHODS.includes(m);
+const segOf = (m) => METHODS.indexOf(m);
+const segLabel = (m) => `SEG-0${segOf(m) + 1}`;
+const segVal = (m) => CONFIG.SEGMENTS[segOf(m)];
+const findBy = (m) => { if (has(m)) markFound(segOf(m)); };
+CONFIG.BUILT_YEAR = String(1904 + rand(70));
+CONFIG.DOLL_BOX = 12 + rand(3);
+CONFIG.ROOT_FILE = '/root/' + pick(['segment', 'piece', 'shard', 'fragment']) + '.key';
+CONFIG.B64 = btoa(has('b64') ? `${segLabel('b64')}: ${segVal('b64')}` : 'nice try. nothing here. go outside.');
+
+const METHOD_INFO = {
+    doll: { clue: 'A dollhouse keeps its secrets in the attic.', hint: 'Dollhouse Archive (on the Index) → the stairs → attic → open every box.' },
+    redact: { clue: 'The missing have files. Some words are painted over.', hint: 'Last Seen → pass the captcha → case #0451. The black bar is just paint: drag-select it. (Or curl the page.)' },
+    jdoe: { clue: 'J. Doe has one. Check your inbox.', hint: 'The mail from J. Doe is backwards. Try: rev <text>' },
+    root: { clue: 'Root\'s home directory. Ask the tenants about the man with the cat.', hint: 'sudo ls /root, then sudo cat the key file. The password is d4ve\'s cat\'s name (Tenants Board), lowercase.' },
+    radio: { clue: 'A voice on the radio, on odd hours.', hint: 'Lost Signals lists ΣIGMA-6\'s frequency. On an odd hour run: radio <freq>. ~/nato.txt turns the words into hex.' },
+    mirror: { clue: 'An address the Index won\'t list. Look at what it\'s made of, not what it shows.', hint: 'netscan → find the UNLISTED service → curl it → read the HTML comments.' },
+    b64: { clue: 'Someone on the tenants board posted theirs in a code the mods can\'t read.', hint: 'Tenants Board → cipher_kid\'s post. Decode it in the terminal: base64 -d <text>' },
+    grep: { clue: 'Buried in the system log, under a thousand lines of noise.', hint: 'The log is too long to read. Search it: grep SEG /var/log/syslog' },
+    vault: { clue: 'Your own vault. Its PIN is the year this building went up.', hint: 'The Tenants Board header says when the building was established. Then: unlock vault.lock <year>' },
+};
+
 const DIFFICULTY = {
     casual: { label: 'CASUAL', minuteMs: 2500, visitorMin: 140, visitorMax: 220, react: 9000, still: 4000, nodes: 8, spawnStart: 1100, spawnEnd: 800, ttlStart: 2800, ttlEnd: 2200, friendly: 0.1, intrusionMin: 150, intrusionMax: 220, bonus: 0 },
     normal: { label: 'NORMAL', minuteMs: 1600, visitorMin: 90, visitorMax: 150, react: 6500, still: 5000, nodes: 12, spawnStart: 900, spawnEnd: 550, ttlStart: 2300, ttlEnd: 1600, friendly: 0.15, intrusionMin: 100, intrusionMax: 160, bonus: 2000 },
@@ -69,6 +97,7 @@ const State = {
     captchaWord: pick(CONFIG.CAPTCHA_WORDS),
     bookmarks: [],
     decrypt: null,
+    netDown: false,
     stats: { hits: 0, misses: 0, friendlyHits: 0, defended: 0, breached: 0, wrongDecodes: 0, wrongVerifies: 0, defensePoints: 0, maxCombo: 0, visitorsSurvived: 0, minutesLost: 0 },
     runAchievements: [],
     timers: [],
@@ -350,6 +379,7 @@ function startRun() {
     scheduleIntrusion();
     scheduleVisitor(diff.visitorMin + Math.random() * (diff.visitorMax - diff.visitorMin));
     deliverMail();
+    scheduleEvent();
     setTimeout(() => focusWindow('pdf-viewer'), 400);
     termBoot();
     toast(`It's 10:00 PM. You have until <b>dawn</b>. Read <b>How to Play.pdf</b> first.`, 'info', 6000);
@@ -413,9 +443,9 @@ function markFound(i) {
 document.addEventListener('selectionchange', () => {
     const s = String(window.getSelection() || '').replace(/\s/g, '').toLowerCase();
     if (s.length < SEG_LEN) return;
-    CONFIG.SEGMENTS.forEach((seg, i) => {
-        if (i >= 4) return; // radio + source-only segments are tracked elsewhere
-        if (s.includes(seg) || (i === 2 && s.includes(reverse(seg)))) markFound(i);
+    ['doll', 'redact', 'jdoe'].forEach(m => {
+        if (!has(m)) return;
+        if (s.includes(segVal(m)) || (m === 'jdoe' && s.includes(reverse(segVal(m))))) findBy(m);
     });
 });
 
@@ -675,6 +705,62 @@ function drawFace(ctx, w, h, p) {
 }
 
 // ============================================================
+// RANDOM NIGHT EVENTS
+// ============================================================
+const CREEPY_MAILS = shuffle([
+    { from: 'unit_5A', addr: '5a@tenants.onyx', subject: 'is your door locked', body: '<p>is your door locked</p><p>check</p>' },
+    { from: 'operator', addr: 'operator@4c.local', subject: 'Re: Re: Re: help', body: '<p>This was sent from your own account. You don\'t remember writing it.</p><p class="mono">"if you are reading this i didnt make it. dont trust the knock."</p>' },
+    { from: 'Building Management', addr: 'mgmt@1408calder.onyx', subject: 'Scheduled maintenance: hallway lights', body: '<p>Hallway lights on floors 2–4 will be disabled tonight between 10 PM and 6 AM. Residents are advised to remain in their units.</p><p>Please do not open your door for maintenance staff. We have not sent any.</p>' },
+    { from: '???', addr: 'null@0.0.0.0', subject: '📷', body: '<p class="mono" style="color:#f55">you look tired.</p>' },
+]);
+const EVENTS = {
+    flicker: () => {
+        document.body.classList.add('flicker');
+        noise(1, { vol: 0.2, freq: 120 });
+        setTimeout(() => document.body.classList.remove('flicker'), 1400);
+        toast('💡 The power flickers.', 'info', 2500);
+    },
+    webcam: () => {
+        const c = $('#cam-light');
+        c.classList.remove('hidden');
+        toast('📷 Your webcam light just turned on. You didn\'t turn it on.', 'danger', 4500);
+        State.timers.push(setTimeout(() => c.classList.add('hidden'), 30000));
+    },
+    outage: () => {
+        State.netDown = true;
+        document.body.classList.add('net-down');
+        toast('📡 Network down. No circuits available.', 'danger', 4000);
+        State.timers.push(setTimeout(() => { State.netDown = false; document.body.classList.remove('net-down'); toast('📡 Network restored.', 'info', 2000); }, 20000 + rand(10000)));
+    },
+    phone: () => {
+        [0, 0.45, 1.3, 1.75].forEach(t => playTone(170, 0.32, 'square', t, 0.05));
+        toast(pick(['📱 Your phone buzzes. Unknown number. It stops.', '📱 A text from your own number: "behind you"', '📱 Missed call: 1408 Calder St, Unit 4C.']), 'info', 4000);
+    },
+    whisper: () => {
+        const m = CREEPY_MAILS.pop();
+        if (!m) return EVENTS.phone();
+        const mail = { id: 'x' + Date.now(), delay: 1, from: m.from, addr: m.addr, subject: m.subject, body: () => m.body };
+        MAILS.push(mail);
+        mailState.delivered.unshift(mail);
+        renderMailList();
+        Sounds.mail();
+        toast(`✉️ New mail from <b>${escapeHtml(m.from)}</b>: ${escapeHtml(m.subject)}`, 'info');
+    },
+};
+let lastEvent = null;
+function scheduleEvent() {
+    State.timers.push(setTimeout(() => {
+        if (State.phase !== 'playing') return;
+        if (!State.minigameActive && !State.visitor && !State.lightsOff) {
+            const options = Object.keys(EVENTS).filter(e => e !== lastEvent && !(e === 'outage' && State.netDown));
+            lastEvent = pick(options);
+            EVENTS[lastEvent]();
+        }
+        scheduleEvent();
+    }, (45 + Math.random() * 60) * 1000));
+}
+
+// ============================================================
 // BROWSER (Onyx)
 // ============================================================
 const NATO = { a: 'alfa', b: 'bravo', c: 'charlie', d: 'delta', e: 'echo', f: 'foxtrot', 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine' };
@@ -697,14 +783,7 @@ const Pages = {
   </div>
   <table class="dw-table">
     <tr><th>service</th><th>address</th><th>notes</th></tr>
-    <tr><td>Dollhouse Archive</td><td>${siteLink(SITES.dollhouse, shortUrl(SITES.dollhouse))}</td><td>collector of "found objects". keeps everything in the attic.</td></tr>
-    <tr><td>Last Seen</td><td>${siteLink(SITES.lastseen, shortUrl(SITES.lastseen))}</td><td>missing persons board. bot-protected.</td></tr>
-    <tr><td>Tenants Board</td><td>${siteLink(SITES.tenants, shortUrl(SITES.tenants))}</td><td>forum for people who live in <i>that</i> building.</td></tr>
-    <tr><td>Lost Signals</td><td>${siteLink(SITES.signals, shortUrl(SITES.signals))}</td><td>numbers station logs. bring a radio.</td></tr>
-    <tr><td>Red Ledger</td><td>${siteLink(SITES.dead[0], shortUrl(SITES.dead[0]))}</td><td><s>marketplace</s> seized?</td></tr>
-    <tr><td>Quiet Room</td><td>${siteLink(SITES.dead[1], shortUrl(SITES.dead[1]))}</td><td>don't.</td></tr>
-    <tr><td>💰 FREE BTC GENERATOR 💰</td><td>${siteLink(SITES.honeypot, shortUrl(SITES.honeypot))}</td><td>100% legit no virus</td></tr>
-    <tr><td>Paper Faces</td><td>${siteLink(SITES.dead[2], shortUrl(SITES.dead[2]))}</td><td>offline since the incident.</td></tr>
+    ${INDEX_ROWS.map(([name, url, note]) => `<tr><td>${name}</td><td>${siteLink(url, shortUrl(url))}</td><td>${note}</td></tr>`).join('')}
   </table>
   <p class="dw-foot">not everything is listed. the network remembers what the index forgets.<br>
   operators: the terminal knows how to <b>scan</b> for what's out there.</p>
@@ -726,12 +805,11 @@ const Pages = {
     <p>Thirteen steps up. Fourteen steps down.</p>
     <details><summary>🪜 attic</summary>
       <p>It smells like rain and old paper.</p>
-      <details><summary>📦 box #12</summary><p>Photographs. All the faces are scratched out.</p></details>
-      <details id="attic-box"><summary>📦 box #13</summary>
-        <p>A porcelain doll in a tiny lab coat. A paper tag is tied around its wrist:</p>
-        <p class="doll-tag">KEY SEGMENT 01: <span class="mono">${CONFIG.SEGMENTS[0]}</span></p>
-      </details>
-      <details><summary>📦 box #14</summary><p>Empty. The tape was cut from the inside.</p></details>
+      ${[12, 13, 14].map(n => n === CONFIG.DOLL_BOX
+        ? `<details id="attic-box"><summary>📦 box #${n}</summary>${has('doll')
+            ? `<p>A porcelain doll in a tiny lab coat. A paper tag is tied around its wrist:</p><p class="doll-tag">KEY ${segLabel('doll')}: <span class="mono">${segVal('doll')}</span></p>`
+            : '<p>A porcelain doll in a tiny lab coat. The paper tag on its wrist has been torn off.</p>'}</details>`
+        : `<details><summary>📦 box #${n}</summary><p>${{ 12: 'Photographs. All the faces are scratched out.', 13: 'Letters addressed to apartment 4C. All unopened.', 14: 'Empty. The tape was cut from the inside.' }[n]}</p></details>`).join('')}
     </details>
   </details>
 </div>`,
@@ -756,7 +834,9 @@ const Pages = {
     <div class="ls-card"><div class="ls-face">👤</div><b>A. Lindqvist</b><small>last seen: answering a knock</small></div>
     <div class="ls-card case"><div class="ls-face">📁</div><b>CASE #0451: the previous operator</b>
       <small>last seen: this terminal. left a note.</small>
-      <p class="ls-note">"if anyone finds this, my key piece is <span class="redacted">${CONFIG.SEGMENTS[1]}</span> (SEG-02). the black bars are only paint."</p>
+      <p class="ls-note">${has('redact')
+        ? `"if anyone finds this, my key piece is <span class="redacted">${segVal('redact')}</span> (${segLabel('redact')}). the black bars are only paint."`
+        : '"they took my piece. they took everything. don\'t answer the door."'}</p>
     </div>
     <div class="ls-card you"><div class="ls-face">👁️</div><b>YOU</b><small>last seen: tonight, ${fmtNight()}. still online.</small></div>
   </div>
@@ -765,7 +845,7 @@ const Pages = {
     [SITES.tenants]: () => `
 <div class="dw dw-tenants">
   <h1>tenants board</h1>
-  <p class="tb-sub">for residents of 1408 Calder St. do NOT post your unit number.</p>
+  <p class="tb-sub">for residents of 1408 Calder St. (est. ${CONFIG.BUILT_YEAR}). do NOT post your unit number.</p>
   <div class="tb-thread">
     <div class="tb-title">knocking at night??</div>
     <div class="tb-post"><b>unit_3b</b><p>does anyone else hear footsteps in the hall after 11? they stop outside my door. then a knock. three times.</p></div>
@@ -781,7 +861,12 @@ const Pages = {
   </div>
   <div class="tb-thread">
     <div class="tb-title">sent u something</div>
-    <div class="tb-post"><b>j_doe</b><p>to whoever has the recovery terminal: check ur mail!! i wrote my piece backwards so the creeps cant read it 😎</p></div>
+    <div class="tb-post"><b>j_doe</b><p>${has('jdoe') ? 'to whoever has the recovery terminal: check ur mail!! i wrote my piece backwards so the creeps cant read it 😎' : 'the curator never gave me a piece. rude.'}</p></div>
+  </div>
+  <div class="tb-thread">
+    <div class="tb-title">encoded so the mods can't delete it</div>
+    <div class="tb-post"><b>cipher_kid</b><p>posting my thing in base64 lol. good luck reading it, normies:</p><p class="mono" style="word-break:break-all">${CONFIG.B64}</p></div>
+    <div class="tb-post"><b>old_marta</b><p>I don't know what that is and I don't like it.</p></div>
   </div>
   <div class="tb-thread">
     <div class="tb-title">(no subject)</div>
@@ -805,7 +890,7 @@ const Pages = {
     [SITES.mirror]: () => `
 <div class="dw dw-mirror">
   <!-- you found the mirror. the browser only shows you the surface. -->
-  <!-- SEG-06: ${CONFIG.SEGMENTS[5]} -->
+  <!-- ${has('mirror') ? `${segLabel('mirror')}: ${segVal('mirror')}` : 'the mirror is empty tonight. you are looking at yourself.'} -->
   <h1>.ɘɿɘʜ ƨi ǫniʜɈon</h1>
   <p>nothing is here.</p>
   <p class="mirror-small">what a page shows you and what it is made of are different things.</p>
@@ -817,6 +902,16 @@ const Pages = {
   <p>connecting your wallet... injecting payload... thank you for your cooperation.</p>
 </div>`,
 };
+
+const DEAD_POOL = [['Red Ledger', '<s>marketplace</s> seized?'], ['Quiet Room', 'don\'t.'], ['Paper Faces', 'offline since the incident.'], ['Night Shift', 'jobs. no questions. no daylight.'], ['The Cellar', 'members only. new members always welcome.'], ['Glass Eye', 'live feeds from places with no cameras.'], ['Hollow Choir', 'audio uploads. listen with the lights on.']];
+const INDEX_ROWS = shuffle([
+    ['Dollhouse Archive', SITES.dollhouse, 'collector of "found objects". keeps everything in the attic.'],
+    ['Last Seen', SITES.lastseen, 'missing persons board. bot-protected.'],
+    ['Tenants Board', SITES.tenants, 'forum for people who live in <i>that</i> building.'],
+    ['Lost Signals', SITES.signals, 'numbers station logs. bring a radio.'],
+    ['💰 FREE BTC GENERATOR 💰', SITES.honeypot, '100% legit no virus'],
+    ...shuffle(DEAD_POOL).slice(0, 3).map(([n, note], i) => [n, SITES.dead[i], note]),
+]);
 
 const nav = { history: [INDEX_URL], index: 0, token: 0 };
 const currentUrl = () => nav.history[nav.index];
@@ -867,7 +962,7 @@ function renderPage(url) {
 
     if (url === SITES.dollhouse) {
         const d = $('#attic-box');
-        d.addEventListener('toggle', () => { if (d.open) markFound(0); });
+        d.addEventListener('toggle', () => { if (d.open) findBy('doll'); });
     }
     if (url === SITES.lastseen && !State.captchaPassed) {
         const inp = $('#captcha-input');
@@ -905,6 +1000,12 @@ function loadPage(raw, push = true) {
     const vp = els.browser.viewport;
     els.browser.urlBar.value = url;
     if (url === INDEX_URL) { renderPage(url); return; }
+    if (State.netDown) {
+        vp.innerHTML = `<div class="dw dw-error"><h1>No circuit available</h1><p>The network is down. Wait for it to come back, then retry.</p><button class="primary-btn" id="retry-btn">Retry</button></div>`;
+        $('#retry-btn').onclick = () => loadPage(url, false);
+        updateChrome();
+        return;
+    }
 
     const relays = ['de', 'nl', 'is', 'ro', 'ch', 'se', 'fi', 'ca', '??'];
     const steps = [`Resolving ${shortUrl(url).slice(0, 10)}…`, `Building circuit: relay 1/3 [${pick(relays)}]`, `Building circuit: relay 2/3 [${pick(relays)}]`, `Building circuit: relay 3/3 [${pick(relays)}]`, 'Handshaking with hidden service…'];
@@ -1153,26 +1254,20 @@ const MAILS = [
     {
         id: 'curator', from: 'The Curator', addr: 'curator@index.onyx', subject: 'you have until dawn', delay: 0,
         body: () => `<p>Operator,</p>
-        <p>The recovery key for this machine was cut into <b>six pieces</b> (6 hex characters each) and scattered across the network. Join them <b>in order, 01 → 06</b>, no spaces.</p>
-        <ol>
-            <li>A dollhouse keeps its secrets in the attic.</li>
-            <li>The missing have files. Some words are painted over.</li>
-            <li>J. Doe has one. Check your inbox.</li>
-            <li>Root's home directory. Ask the tenants about the man with the cat.</li>
-            <li>A voice on the radio, on odd hours.</li>
-            <li>An address the Index won't list. Look at what it's <i>made of</i>, not what it shows.</li>
-        </ol>
+        <p>The recovery key for this machine was cut into <b>six pieces</b> (6 hex characters each) and scattered. Join them <b>in order, 01 → 06</b>, no spaces. Here's where piece 01, 02, 03... went:</p>
+        <ol>${METHODS.map(m => `<li>${METHOD_INFO[m].clue}</li>`).join('')}</ol>
         <p>Then run <code>decrypt &lt;key&gt;</code> in your terminal, and give the code to Verify.</p>
         <p>The circuit collapses at <b>6:00 AM</b>. And if you hear footsteps: lights off. Don't move.</p>
         <p>— C</p>`
     },
     {
         id: 'jdoe', from: 'J. Doe', addr: 'j.doe@tenants.onyx', subject: 're: my piece lol', delay: 0,
-        body: () => `<p>hey!! the curator gave me piece #3 and said keep it safe 😅</p>
+        body: () => has('jdoe') ? `<p>hey!! the curator gave me piece #${segOf('jdoe') + 1} and said keep it safe 😅</p>
         <p>i wrote it <b>backwards</b> so the creeps can't read it. genius right??</p>
-        <p class="mono big">${reverse(CONFIG.SEGMENTS[2])}</p>
+        <p class="mono big">${reverse(segVal('jdoe'))}</p>
         <p>pls don't tell anyone. also does anyone know how to un-backwards something? the terminal maybe?</p>
-        <p>- J</p>`
+        <p>- J</p>` : `<p>hey!! did the curator give you a piece? they skipped me this time 😤</p>
+        <p>anyway if u need anything decoded or reversed the terminal has stuff for that. <code>man</code> is ur friend.</p><p>- J</p>`
     },
     {
         id: 'yacht', from: 'Prize Department', addr: 'winner@totally-legit-yachts.biz', subject: '🎉🛥️ YOU HAVE WON A FREE YACHT!!!', delay: 45,
@@ -1229,7 +1324,7 @@ function openMail(id) {
         </div>
         <div class="mail-body">${m.body()}</div>`;
     renderMailList();
-    if (id === 'jdoe') markFound(2);
+    if (id === 'jdoe') findBy('jdoe');
     if (id === 'yacht') {
         $('#yacht-btn').onclick = () => {
             unlock('phished');
@@ -1249,18 +1344,31 @@ const FS = {
     '/home/operator/readme.txt': { content: () => 'Sigma recovery shell.\nType `help` for commands, `man <cmd>` for details.\nThe decoder lives here now: `decrypt <key>`.' },
     '/home/operator/notes.txt': { content: () => '- the Index doesn\'t list everything. `netscan` sees more.\n- browsers render pages. `curl` shows what they are made of.\n- the radio only catches ΣIGMA-6 on odd hours.\n- previous operator left in a hurry. door was open.' },
     '/home/operator/nato.txt': { content: () => 'spoken alphabet cheat sheet\n' + Object.entries(NATO).map(([k, v]) => `  ${v.padEnd(8)} = ${k}`).join('\n') },
-    '/home/operator/.bash_history': { content: () => 'netscan\ncurl index\nradio 4625\nsudo cat /root/segment04.key\nrev olleh\nlights\nlights\nlights' },
+    '/home/operator/.bash_history': { content: () => 'netscan\ncurl index\nradio 4625\nsudo ls /root\ngrep error /var/log/syslog\nbase64 -d aGVsbG8=\nrev olleh\nlights\nlights\nlights' },
     '/var': { dir: true },
     '/var/log': { dir: true },
-    '/var/log/auth.log': { content: () => `[auth] d4ve: sudo session opened for root\n[auth] d4ve: moved segment04.key -> /root/\n[auth] operator(prev): session ended abnormally at 03:12 AM\n[auth] unknown: door sensor 4C OPEN` },
+    '/var/log/auth.log': { content: () => `[auth] d4ve: sudo session opened for root\n[auth] d4ve: moved ${baseName(CONFIG.ROOT_FILE)} -> /root/\n[auth] operator(prev): session ended abnormally at 03:12 AM\n[auth] unknown: door sensor 4C OPEN` },
     '/etc': { dir: true },
     '/etc/motd': { content: () => 'Σ Sigma OS — Recovery Mode\n"lights off. don\'t move."' },
     '/etc/hosts': { content: () => `127.0.0.1   localhost\n# index      ${INDEX_URL}\n# (unlisted entries removed by admin)` },
     '/etc/shadow': { root: true, content: () => `root:$6$${hex(16)}:same_as_daves_cat\nd4ve:$6$${hex(16)}:see_root` },
     '/root': { dir: true },
-    '/root/segment04.key': { root: true, content: () => `-----BEGIN SIGMA SEGMENT-----\nSEG-04: ${CONFIG.SEGMENTS[3]}\n-----END SIGMA SEGMENT-----`, onRead: () => markFound(3) },
+    '/var/log/syslog': { content: () => SYSLOG },
     '/root/diary.txt': { root: true, content: () => `Day 4012. ${cap(CONFIG.PET)} won't stop staring at the door. She does that before the knocking starts.` },
 };
+
+if (has('root')) FS[CONFIG.ROOT_FILE] = { root: true, content: () => `-----BEGIN SIGMA SEGMENT-----\n${segLabel('root')}: ${segVal('root')}\n-----END SIGMA SEGMENT-----`, onRead: () => findBy('root') };
+else FS[CONFIG.ROOT_FILE.replace('.key', '.bak')] = { root: true, content: () => '(empty. someone got here first.)' };
+if (has('vault')) FS['/home/operator/vault.lock'] = { content: () => 'VAULT v2 — encrypted. use: unlock vault.lock <pin>\n' + hex(48) };
+const SYSLOG = (() => {
+    const procs = ['kernel', 'systemd', 'cron', 'sshd', 'netd', 'onyx-relay', 'dbus', 'audit', 'udev'];
+    const msgs = ['buffer flushed', 'heartbeat ok', 'link up', 'link down', 'retrying handshake', 'cache miss', 'error: timeout', 'watchdog ping', 'session opened', 'session closed', 'error: checksum mismatch', 'motion sensor: hallway', 'door sensor: 4C idle', 'segfault in libnothing.so'];
+    const lines = Array.from({ length: 600 }, (_, i) => `Dec 03 ${pad2(22 + Math.floor(i / 300))}:${pad2(Math.floor(i / 5) % 60)}:${pad2(rand(60))} sigma ${pick(procs)}[${100 + rand(9000)}]: ${pick(msgs)}`);
+    lines.splice(250 + rand(300), 0, has('grep')
+        ? `Dec 03 23:${pad2(rand(60))}:${pad2(rand(60))} sigma kernel[0]: σ-cache: ${segLabel('grep')}=${segVal('grep')}`
+        : `Dec 03 23:${pad2(rand(60))}:${pad2(rand(60))} sigma kernel[0]: σ-cache: SEG=<purged>`);
+    return lines.join('\n');
+})();
 
 const term = { cwd: '/home/operator', history: [], hIndex: 0, pendingSudo: null, sudoUntil: 0, busy: false };
 
@@ -1321,6 +1429,10 @@ const MAN = {
     rev: 'rev <text>: reverse text.',
     lights: 'lights: toggle your room lights (same as pressing L).',
     hint: 'hint: ask the Curator for a hint. Costs 20 minutes of night.',
+    base64: 'base64 [-d] <text>: encode text, or decode it with -d.',
+    grep: 'grep [-i] <pattern> <file>: print lines of a file that contain the pattern.',
+    head: 'head <file>: first 10 lines.', tail: 'tail <file>: last 10 lines.', wc: 'wc <file>: count lines.',
+    unlock: 'unlock <file> <pin>: open an encrypted vault file.',
     open: 'open <address>: open an address in the browser.',
 };
 
@@ -1334,6 +1446,10 @@ const COMMANDS = {
 <span class="accent">crypto</span>
   <b>decrypt</b> &lt;key&gt;      decrypt the master key
   <b>rev</b> &lt;text&gt;         reverse text
+  <b>base64</b> [-d] &lt;text&gt; encode / decode
+  <b>unlock</b> &lt;file&gt; &lt;pin&gt; open a vault
+<span class="accent">files</span>
+  <b>grep</b> &lt;pat&gt; &lt;file&gt;  search a file   <b>head</b> / <b>tail</b> / <b>wc</b> &lt;file&gt;
 <span class="accent">system</span>
   <b>ls</b> [-a] [dir]  <b>cd</b>  <b>cat</b>  <b>pwd</b>  <b>sudo</b>  <b>whoami</b>  <b>clear</b>  <b>history</b>
   <b>time</b>  <b>lights</b>  <b>status</b>  <b>neofetch</b>  <b>man</b> &lt;cmd&gt;
@@ -1361,10 +1477,63 @@ const COMMANDS = {
         if (!f) return termText(`cat: ${args[0]}: No such file or directory`, 'err');
         if (f.dir) return termText(`cat: ${args[0]}: Is a directory`, 'err');
         if (f.root && !asRoot) return termText(`cat: ${args[0]}: Permission denied (try sudo)`, 'err');
-        termText(f.content());
+        const text = f.content();
+        const n = text.split('\n').length;
+        if (n > 80) termText(text.split('\n').slice(0, 12).join('\n') + `\n... (${n - 12} more lines. try grep, head or tail)`);
+        else termText(text);
         if (f.onRead) f.onRead();
     },
     rev: (args) => termText(reverse(args.join(' '))),
+    base64: (args) => {
+        const decode = args[0] === '-d' || args[0] === '--decode';
+        const text = args.slice(decode ? 1 : 0).join(' ');
+        if (!text) return termText('usage: base64 [-d] <text>', 'err');
+        if (!decode) return termText(btoa(unescape(encodeURIComponent(text))));
+        try {
+            const out = atob(text.trim());
+            termText(out);
+            if (has('b64') && out.includes(segVal('b64'))) findBy('b64');
+        } catch (e) { termText('base64: invalid input', 'err'); }
+    },
+    grep: (args, asRoot) => {
+        const flags = args.filter(a => a.startsWith('-'));
+        const [pat, file] = args.filter(a => !a.startsWith('-'));
+        if (!pat || !file) return termText('usage: grep [-i] <pattern> <file>', 'err');
+        const f = FS[resolvePath(file)];
+        if (!f || f.dir) return termText(`grep: ${file}: No such file`, 'err');
+        if (f.root && !asRoot) return termText(`grep: ${file}: Permission denied`, 'err');
+        const ci = flags.includes('-i');
+        const hits = f.content().split('\n').filter(l => ci ? l.toLowerCase().includes(pat.toLowerCase()) : l.includes(pat));
+        if (!hits.length) return termText('(no matches)', 'dim');
+        termText(hits.slice(0, 40).join('\n') + (hits.length > 40 ? `\n... ${hits.length - 40} more matches` : ''));
+        if (has('grep') && hits.some(l => l.includes(segVal('grep')))) findBy('grep');
+    },
+    head: (args, asRoot) => {
+        const file = args.find(a => !a.startsWith('-')); const f = FS[resolvePath(file)];
+        if (!f || f.dir) return termText(`head: ${file || ''}: No such file`, 'err');
+        if (f.root && !asRoot) return termText(`head: ${file}: Permission denied`, 'err');
+        termText(f.content().split('\n').slice(0, 10).join('\n'));
+    },
+    tail: (args, asRoot) => {
+        const file = args.find(a => !a.startsWith('-')); const f = FS[resolvePath(file)];
+        if (!f || f.dir) return termText(`tail: ${file || ''}: No such file`, 'err');
+        if (f.root && !asRoot) return termText(`tail: ${file}: Permission denied`, 'err');
+        termText(f.content().split('\n').slice(-10).join('\n'));
+    },
+    wc: (args) => {
+        const f = FS[resolvePath(args.find(a => !a.startsWith('-')))];
+        if (!f || f.dir) return termText('wc: no such file', 'err');
+        const t = f.content(); termText(`${t.split('\n').length} lines  ${t.length} bytes`);
+    },
+    unlock: (args) => {
+        const [file, pin] = args.length >= 2 ? args : ['vault.lock', args[0]];
+        if (!FS[resolvePath(file)] || !file.includes('vault')) return termText(`unlock: ${file || ''}: nothing to unlock`, 'err');
+        if (!pin) return termText('usage: unlock vault.lock <pin>', 'err');
+        termSlow([['verifying pin...', 'dim']], 600, () => {
+            if (pin === CONFIG.BUILT_YEAR) { termText(`VAULT OPEN\n${segLabel('vault')}: ${segVal('vault')}`, 'accent'); findBy('vault'); }
+            else { termText('ACCESS DENIED. wrong pin.', 'err'); Sounds.error(); }
+        });
+    },
     echo: (args) => termText(args.join(' ')),
     whoami: (args, asRoot) => termText(asRoot ? 'root' : 'operator'),
     date: () => termText(`${fmtNight()}. ${NIGHT_END - State.gameMinutes} minutes until dawn.`),
@@ -1407,19 +1576,21 @@ const COMMANDS = {
             const el = termText(src, 'src');
             el.innerHTML = el.innerHTML.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="warn">$1</span>');
             els.term.root.scrollTop = els.term.root.scrollHeight;
-            if (url === SITES.mirror) markFound(5);
+            ['doll', 'redact', 'mirror'].forEach(m => { if (has(m) && src.includes(segVal(m))) findBy(m); });
         });
     },
     radio: (args) => {
         const f = (args[0] || '').replace(/khz/i, '');
         if (!f) return termText('usage: radio <freq in kHz>', 'err');
         Sounds.static(1500);
-        if (f === CONFIG.FREQ && isOddHour()) {
-            const seg = CONFIG.SEGMENTS[4];
+        if (f === CONFIG.FREQ && isOddHour() && !has('radio')) {
+            termSlow([[`tuning ${f} kHz...`, 'dim'], ['"ΣIGMA-6. ΣIGMA-6. no message tonight. no message tonight."', 'warn'], ['"we are still listening."', 'err']], 800);
+        } else if (f === CONFIG.FREQ && isOddHour()) {
+            const seg = segVal('radio');
             const lines = [[`tuning ${f} kHz...`, 'dim'], ['...kssshhh...', 'dim'], ['"ΣIGMA-6. ΣIGMA-6. ΣIGMA-6."', 'warn'], ['"message begins."', 'warn']];
             seg.split('').forEach(ch => lines.push([`"${NATO[ch]}."`, 'warn']));
             lines.push(['"message ends. we are listening too."', 'warn'], ['...kssshhh...', 'dim']);
-            termSlow(lines, 700, () => { markFound(4); unlock('radio'); });
+            termSlow(lines, 700, () => { findBy('radio'); unlock('radio'); });
         } else if (f === CONFIG.FREQ) {
             termSlow([[`tuning ${f} kHz...`, 'dim'], ['...static. nothing on this frequency right now.', 'dim']], 600);
         } else if (f === CONFIG.DECOY_FREQS[0]) {
@@ -1455,15 +1626,8 @@ const COMMANDS = {
         } else termText('rm: permission denied. Nothing here is yours.', 'err');
     },
     hint: () => {
-        const hints = [
-            [0, 'SEG-01: Dollhouse Archive (on the Index). The stairs lead to the attic. Open every box.'],
-            [1, 'SEG-02: Last Seen → pass the captcha → case #0451. The black bar is just paint: drag-select it. (Or curl the page.)'],
-            [2, 'SEG-03: Mail from J. Doe is backwards. Try: rev <text>'],
-            [3, 'SEG-04: sudo cat /root/segment04.key. The password is d4ve\'s cat\'s name (Tenants Board), lowercase.'],
-            [4, 'SEG-05: Lost Signals lists ΣIGMA-6\'s frequency. On an odd hour run: radio <freq>. Then use ~/nato.txt to turn the words into hex.'],
-            [5, 'SEG-06: run netscan, find the UNLISTED service, then curl it and read the HTML comments.'],
-        ];
-        const next = hints.find(([i]) => !State.found[i]);
+        const i = State.found.findIndex(f => !f);
+        const next = i >= 0 ? [i, `SEG-0${i + 1}: ${METHOD_INFO[METHODS[i]].hint}`] : null;
         State.hintsUsed++;
         if (next) termPrint(`<span class="warn">HINT:</span> ${escapeHtml(next[1])}`);
         else termPrint(`<span class="warn">HINT:</span> Join SEG-01..06 (no spaces, ${KEY_LEN} chars) and run decrypt &lt;key&gt;. Then give the code to Verify 🔒.`);
@@ -1487,6 +1651,7 @@ function runCommand(parts, asRoot = false) {
     const [cmd, ...args] = parts;
     const fn = COMMANDS[cmd.toLowerCase()];
     if (!fn) return termText(`sigsh: command not found: ${cmd}`, 'err');
+    if (State.netDown && ['netscan', 'nmap', 'curl', 'wget', 'ping', 'open'].includes(cmd.toLowerCase())) return termText(`${cmd}: network unreachable (no circuits available)`, 'err');
     fn(args, asRoot);
 }
 
