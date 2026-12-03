@@ -2343,3 +2343,109 @@ body.net-down .url-lock {
     filter: grayscale(1);
     opacity: 0.4;
 }
+
+/* ===== Dread ===== */
+body { --dread: 0; }
+#dread {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 19999;
+    opacity: calc(0.15 + var(--dread) * 0.85);
+    background: radial-gradient(ellipse at center, transparent calc(70% - var(--dread) * 30%), rgba(0, 0, 0, 0.85) 100%);
+    transition: opacity 4s;
+}
+#dread::after {
+    content: '';
+    position: absolute;
+    inset: -50%;
+    opacity: calc(var(--dread) * 0.09);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grain 0.4s steps(3) infinite;
+}
+@keyframes grain {
+    0% { transform: translate(0, 0); }
+    33% { transform: translate(-7%, 4%); }
+    66% { transform: translate(5%, -6%); }
+}
+body:not(.playing) #dread { display: none; }
+
+/* Figure in the monitor's reflection */
+#reflection {
+    position: fixed;
+    right: 12%;
+    bottom: 0;
+    width: 340px;
+    height: 78vh;
+    pointer-events: none;
+    z-index: 19998;
+    opacity: 0;
+    background:
+        radial-gradient(ellipse 18% 13% at 50% 15%, rgba(0, 0, 0, 0.95) 60%, transparent 100%),
+        radial-gradient(ellipse 48% 60% at 50% 78%, rgba(0, 0, 0, 0.9) 55%, transparent 100%);
+    filter: blur(3px);
+}
+#reflection::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 14%;
+    width: 34px;
+    height: 4px;
+    transform: translateX(-50%);
+    background:
+        radial-gradient(circle at 3px 2px, #ff3030 0 2px, transparent 3px),
+        radial-gradient(circle at 31px 2px, #ff3030 0 2px, transparent 3px);
+    filter: blur(0.6px) drop-shadow(0 0 4px #f00);
+}
+#reflection.show { animation: reflect 1.8s ease-out; }
+@keyframes reflect {
+    0% { opacity: 0; }
+    8% { opacity: 0.75; }
+    14% { opacity: 0.15; }
+    20% { opacity: 0.6; }
+    100% { opacity: 0; }
+}
+
+/* Light under the door while the lights are off */
+#door-gap {
+    position: absolute;
+    left: 50%;
+    bottom: 9%;
+    width: 46%;
+    height: 3px;
+    transform: translateX(-50%);
+    background: linear-gradient(90deg, transparent, rgba(255, 214, 150, 0.22) 15%, rgba(255, 214, 150, 0.3) 50%, rgba(255, 214, 150, 0.22) 85%, transparent);
+    box-shadow: 0 0 18px 2px rgba(255, 200, 130, 0.08);
+    display: flex;
+    justify-content: center;
+    gap: 40px;
+    overflow: hidden;
+}
+#door-gap .foot {
+    width: 70px;
+    height: 100%;
+    background: #000;
+    opacity: 0;
+    transition: opacity 1.2s, transform 3s;
+}
+#lights-overlay.feet #door-gap .foot { opacity: 1; }
+#lights-overlay.feet #door-gap .foot:last-child { transform: translateX(-12px); }
+#lights-overlay.gap-flicker #door-gap { animation: gap-flicker 0.9s steps(1) infinite; }
+@keyframes gap-flicker {
+    0%, 60% { opacity: 1; }
+    30%, 80% { opacity: 0.25; }
+}
+
+/* Haunted terminal text */
+.term-out.ghost {
+    color: #b01818;
+    text-shadow: 0 0 8px rgba(255, 0, 0, 0.5);
+    transition: opacity 2s;
+}
+.term-out.ghost.fade { opacity: 0; }
+
+/* Brief subliminal flash */
+#jumpscare.flash { animation: none; background: transparent; }
+#jumpscare.flash canvas { opacity: 0.55; mix-blend-mode: hard-light; }
+#clock.glitch { color: #ff2020 !important; text-shadow: 0 0 6px #f00; }

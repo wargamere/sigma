@@ -21,6 +21,9 @@ Something walks the halls of this building at night. When you hear footsteps, **
   into a numbers station, `sudo` with a password you socially engineer, `decrypt` for the final key, plus tab completion,
   history, `man` pages and easter eggs.
 - **The Visitor**: footsteps, knocking, heartbeat audio, a lights-off stillness check, and a jumpscare if it hears you.
+- **Dread**: the night gets worse the longer you last. The screen darkens and grains, a dissonant drone creeps in, the Visitor comes
+  more often, and after 3 AM things get personal: a figure in your screen's reflection, the terminal typing by itself, your notes
+  writing themselves, whispers, fake-out footsteps and faces that flash for a single frame.
 - **Firewall fights**: click red, avoid blue, 3 shields, combos. Lose and they leak your address, and the Visitor comes sooner.
 - **Night clock**: dawn is your deadline. Hints and wrong answers burn time.
 - 3 difficulties, score & ranks (D → Σ), 19 achievements, local Hall of Fame, synthesized ambient horror audio.
