@@ -10,6 +10,11 @@ dark net, your inbox and your own filesystem. Find them, join them, `decrypt` th
 Something walks the halls of this building at night. When you hear footsteps, **turn off your lights (L)** and **don't move**.
 
 ### Features
+- **Different every night**: 6 of 9 hiding methods are picked at random each run and shuffled into a random key order
+  (dollhouse attic, redacted case file, backwards email, root-only file, numbers-station broadcast, unlisted site's source,
+  base64 forum post, needle-in-a-haystack syslog, PIN vault). Addresses, passwords, frequencies, the Index order, dead
+  sites and the PIN are all randomized too. Random night events: power flickers, your webcam light turning on, network
+  outages, phone calls and creepy mail.
 - **Onyx Browser**: random `.onyx` addresses each run, editable address bar, circuit-building load times, failed connections,
   dead links, a honeypot, a captcha gate, bookmarks, and a numbers-station site that's only on air at odd hours.
 - **Terminal-driven hacking**: `netscan` finds unlisted sites, `curl` reveals what pages hide in their source, `radio` tunes
