@@ -1,6 +1,6 @@
 /**
  * SIGMA OS — RESTORE SESSION
- * A fake-OS hacking puzzle game. No external dependencies.
+ * A dark-web horror hacking game. No external dependencies.
  */
 
 // ============================================================
@@ -13,24 +13,42 @@ const alnum = (len) => Array.from({ length: len }, () => 'ABCDEFGHJKLMNPQRSTUVWX
 const reverse = (s) => s.split('').reverse().join('');
 const pad2 = (n) => String(n).padStart(2, '0');
 const fmtTime = (sec) => `${pad2(Math.floor(sec / 60))}:${pad2(Math.floor(sec % 60))}`;
-const escapeHtml = (s) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const onion = () => Array.from({ length: 14 }, () => 'abcdefghijklmnopqrstuvwxyz234567'[rand(32)]).join('') + '.onyx';
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
-const FULL_HASH = hex(32);
-const PET = pick(['biscuit', 'nebula', 'pixel', 'waffles', 'mochi', 'gizmo', 'pickles']);
+const KEY_COUNT = 6, SEG_LEN = 6, KEY_LEN = KEY_COUNT * SEG_LEN;
+const FULL_HASH = hex(KEY_LEN);
 
 const CONFIG = {
     FULL_HASH,
-    SEGMENTS: [0, 1, 2, 3].map(i => FULL_HASH.substring(i * 8, i * 8 + 8)),
+    SEGMENTS: Array.from({ length: KEY_COUNT }, (_, i) => FULL_HASH.substring(i * SEG_LEN, (i + 1) * SEG_LEN)),
     DECODED_CODE: `SIGMA-${alnum(4)}-${alnum(4)}`,
-    PET,
-    DECODE_TIME_MS: 6000,
+    PET: pick(['biscuit', 'nebula', 'pixel', 'waffles', 'mochi', 'gizmo', 'pickles']),
+    FREQ: String(3000 + rand(6000)),
+    DECOY_FREQS: [String(3000 + rand(6000)), String(3000 + rand(6000))],
+    CAPTCHA_WORDS: ['ghost', 'basement', 'hollow', 'neighbor', 'static', 'wither', 'crawl', 'vacant'],
+};
+
+const INDEX_URL = 'local://index';
+const SITES = {
+    dollhouse: 'http://' + onion(),
+    lastseen: 'http://' + onion(),
+    tenants: 'http://' + onion(),
+    signals: 'http://' + onion(),
+    mirror: 'http://' + onion(),   // unlisted: only found with `netscan`
+    honeypot: 'http://' + onion(),
+    dead: [1, 2, 3].map(() => 'http://' + onion()),
 };
 
 const DIFFICULTY = {
-    casual: { label: 'CASUAL', traceEveryMs: 0, nodes: 8, spawnStart: 1100, spawnEnd: 800, ttlStart: 2800, ttlEnd: 2200, friendly: 0.1, intrusionMin: 150, intrusionMax: 220, bonus: 0 },
-    normal: { label: 'NORMAL', traceEveryMs: 6000, nodes: 12, spawnStart: 900, spawnEnd: 550, ttlStart: 2300, ttlEnd: 1600, friendly: 0.15, intrusionMin: 100, intrusionMax: 160, bonus: 2000 },
-    sigma: { label: 'Σ SIGMA', traceEveryMs: 3500, nodes: 16, spawnStart: 750, spawnEnd: 380, ttlStart: 1900, ttlEnd: 1200, friendly: 0.22, intrusionMin: 70, intrusionMax: 110, bonus: 4500 },
+    casual: { label: 'CASUAL', minuteMs: 2500, visitorMin: 140, visitorMax: 220, react: 9000, still: 4000, nodes: 8, spawnStart: 1100, spawnEnd: 800, ttlStart: 2800, ttlEnd: 2200, friendly: 0.1, intrusionMin: 150, intrusionMax: 220, bonus: 0 },
+    normal: { label: 'NORMAL', minuteMs: 1600, visitorMin: 90, visitorMax: 150, react: 6500, still: 5000, nodes: 12, spawnStart: 900, spawnEnd: 550, ttlStart: 2300, ttlEnd: 1600, friendly: 0.15, intrusionMin: 100, intrusionMax: 160, bonus: 2000 },
+    sigma: { label: 'Σ SIGMA', minuteMs: 1000, visitorMin: 55, visitorMax: 95, react: 4500, still: 6500, nodes: 16, spawnStart: 750, spawnEnd: 380, ttlStart: 1900, ttlEnd: 1200, friendly: 0.22, intrusionMin: 70, intrusionMax: 110, bonus: 4500 },
 };
+
+const NIGHT_START = 22 * 60;   // 10:00 PM
+const NIGHT_END = 30 * 60;     // 6:00 AM
 
 // ============================================================
 // STATE
@@ -39,15 +57,19 @@ const State = {
     phase: 'boot', // boot | title | playing | won | over
     difficulty: 'normal',
     zIndexCounter: 20,
-    trace: 0,
     startTime: 0,
-    found: [false, false, false, false],
+    gameMinutes: NIGHT_START,
+    found: Array(KEY_COUNT).fill(false),
     minigameActive: false,
     hasBeenHacked: false,
     hintsUsed: 0,
-    hintIndex: 0,
-    decode: { running: false, progress: 0, input: '', paused: false, result: null, logs: [] },
-    stats: { hits: 0, misses: 0, friendlyHits: 0, defended: 0, breached: 0, wrongDecodes: 0, wrongVerifies: 0, defensePoints: 0, maxCombo: 0 },
+    lightsOff: false,
+    visitor: null,
+    captchaPassed: false,
+    captchaWord: pick(CONFIG.CAPTCHA_WORDS),
+    bookmarks: [],
+    decrypt: null,
+    stats: { hits: 0, misses: 0, friendlyHits: 0, defended: 0, breached: 0, wrongDecodes: 0, wrongVerifies: 0, defensePoints: 0, maxCombo: 0, visitorsSurvived: 0, minutesLost: 0 },
     runAchievements: [],
     timers: [],
 };
@@ -74,9 +96,9 @@ const els = {
     clock: $('#clock'),
     runTimer: $('#run-timer'),
     mute: $('#mute-toggle'),
-    traceFill: $('#trace-fill'),
-    tracePct: $('#trace-pct'),
-    statusDot: $('.status-dot'),
+    lightsBtn: $('#lights-toggle'),
+    lights: $('#lights-overlay'),
+    lightsMsg: $('#lights-msg'),
     toasts: $('#toasts'),
     minigame: {
         overlay: $('#intrusion-overlay'),
@@ -92,10 +114,11 @@ const els = {
     browser: {
         viewport: $('#browser-viewport'),
         urlBar: $('.url-bar'),
-        links: $$('.bookmarks li'),
+        sidebar: $('.bookmarks'),
         back: $('#nav-back'),
         fwd: $('#nav-fwd'),
         reload: $('#nav-reload'),
+        star: $('#nav-star'),
     },
     notes: { area: $('#notes-area'), clear: $('#notes-clear'), copy: $('#notes-copy') },
     verify: { input: $('#verify-input'), btn: $('#verify-btn'), msg: $('#verify-msg') },
@@ -107,15 +130,20 @@ const els = {
 // AUDIO
 // ============================================================
 let isMuted = Store.get('muted', false);
-let audioCtx = null;
+let audioCtx = null, master = null, ambient = null;
 function ensureAudio() {
     if (!audioCtx) {
-        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { }
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            master = audioCtx.createGain();
+            master.gain.value = isMuted ? 0 : 1;
+            master.connect(audioCtx.destination);
+        } catch (e) { }
     }
     if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
 }
 function playTone(freq, duration, type = 'sine', delay = 0, vol = 0.08) {
-    if (isMuted || !audioCtx) return;
+    if (!audioCtx) return;
     try {
         const t = audioCtx.currentTime + delay;
         const osc = audioCtx.createOscillator();
@@ -125,14 +153,65 @@ function playTone(freq, duration, type = 'sine', delay = 0, vol = 0.08) {
         gain.gain.setValueAtTime(vol, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(master);
         osc.start(t);
         osc.stop(t + duration);
     } catch (e) { }
 }
+let noiseBuf = null;
+function noise(duration, { delay = 0, vol = 0.2, freq = 400, q = 1, type = 'lowpass' } = {}) {
+    if (!audioCtx) return;
+    try {
+        if (!noiseBuf) {
+            noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate * 2, audioCtx.sampleRate);
+            const d = noiseBuf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
+        const t = audioCtx.currentTime + delay;
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuf;
+        const f = audioCtx.createBiquadFilter();
+        f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const g = audioCtx.createGain();
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        src.connect(f); f.connect(g); g.connect(master);
+        src.start(t, Math.random()); src.stop(t + duration);
+    } catch (e) { }
+}
+function startAmbient() {
+    if (!audioCtx || ambient) return;
+    try {
+        // Low drone with a slow swell
+        const drone = audioCtx.createOscillator();
+        drone.type = 'sawtooth'; drone.frequency.value = 43;
+        const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
+        const g = audioCtx.createGain(); g.gain.value = 0.035;
+        const lfo = audioCtx.createOscillator(); lfo.frequency.value = 0.07;
+        const lfoG = audioCtx.createGain(); lfoG.gain.value = 0.02;
+        lfo.connect(lfoG); lfoG.connect(g.gain);
+        drone.connect(lp); lp.connect(g); g.connect(master);
+        drone.start(); lfo.start();
+        // Rain-like brown noise
+        const len = audioCtx.sampleRate * 3;
+        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const d = buf.getChannelData(0);
+        let last = 0;
+        for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+        const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const rg = audioCtx.createGain(); rg.gain.value = 0.25;
+        src.connect(rg); rg.connect(master); src.start();
+        ambient = { drone, lfo, src };
+    } catch (e) { }
+}
+function stopAmbient() {
+    if (!ambient) return;
+    try { ambient.drone.stop(); ambient.lfo.stop(); ambient.src.stop(); } catch (e) { }
+    ambient = null;
+}
 const Sounds = {
     click: () => playTone(800, 0.05, 'square', 0, 0.04),
-    key: () => playTone(1400 + rand(400), 0.02, 'square', 0, 0.015),
+    key: () => playTone(1400 + rand(400), 0.02, 'square', 0, 0.012),
     error: () => { playTone(160, 0.25, 'sawtooth'); playTone(110, 0.3, 'sawtooth', 0.1); },
     success: () => [660, 880, 1320].forEach((f, i) => playTone(f, 0.18, 'sine', i * 0.08)),
     alert: () => [600, 450, 600, 450].forEach((f, i) => playTone(f, 0.15, 'square', i * 0.16, 0.06)),
@@ -142,10 +221,23 @@ const Sounds = {
     win: () => [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => playTone(f, 0.25, 'triangle', i * 0.12, 0.1)),
     lose: () => [400, 300, 200, 100].forEach((f, i) => playTone(f, 0.35, 'sawtooth', i * 0.2, 0.1)),
     mail: () => { playTone(988, 0.1, 'sine'); playTone(1318, 0.15, 'sine', 0.1); },
+    step: (loud) => { noise(0.12, { vol: 0.08 + loud * 0.5, freq: 260 }); playTone(70, 0.1, 'sine', 0, 0.05 + loud * 0.25); },
+    knock: () => [0, 0.28, 0.56].forEach(t => { noise(0.1, { delay: t, vol: 0.7, freq: 300 }); playTone(110, 0.12, 'sine', t, 0.4); }),
+    handle: () => { noise(0.5, { vol: 0.25, freq: 1800, q: 6, type: 'bandpass' }); playTone(300, 0.4, 'square', 0.1, 0.02); },
+    heartbeat: () => { playTone(55, 0.12, 'sine', 0, 0.35); playTone(50, 0.14, 'sine', 0.18, 0.28); },
+    lightSwitch: () => { noise(0.04, { vol: 0.4, freq: 3000, type: 'highpass' }); },
+    scream: () => {
+        noise(1.5, { vol: 0.9, freq: 1200, q: 0.7, type: 'bandpass' });
+        playTone(880, 1.4, 'sawtooth', 0, 0.3); playTone(932, 1.4, 'sawtooth', 0, 0.3); playTone(60, 1.4, 'square', 0, 0.3);
+    },
+    static: (ms) => noise(ms / 1000, { vol: 0.12, freq: 2500, type: 'highpass' }),
 };
 const updateMuteIcon = () => { els.mute.innerText = isMuted ? '🔇' : '🔊'; };
 updateMuteIcon();
-els.mute.onclick = () => { isMuted = !isMuted; Store.set('muted', isMuted); updateMuteIcon(); };
+els.mute.onclick = () => {
+    isMuted = !isMuted; Store.set('muted', isMuted); updateMuteIcon();
+    if (master) master.gain.value = isMuted ? 0 : 1;
+};
 
 // ============================================================
 // TOASTS
@@ -167,15 +259,19 @@ const ACHIEVEMENTS = {
     first_blood: { icon: '🩸', name: 'First Blood', desc: 'Deflect your first hostile node.' },
     flawless: { icon: '🛡️', name: 'Flawless Firewall', desc: 'Repel an intrusion without losing a shield.' },
     combo10: { icon: '🔥', name: 'Combo Breaker', desc: 'Reach a x10 combo.' },
-    phished: { icon: '🎣', name: 'Certified Phish', desc: 'Click the yacht link. Really?' },
+    survivor: { icon: '🚪', name: 'Hold Your Breath', desc: 'Survive a visit.' },
+    deep_diver: { icon: '🕳️', name: 'Deep Diver', desc: 'Find an unlisted hidden service.' },
+    not_robot: { icon: '🤖', name: 'Definitely Not a Robot', desc: 'Pass the captcha.' },
+    radio: { icon: '📻', name: 'Numbers Station', desc: 'Catch a live transmission.' },
+    phished: { icon: '🎣', name: 'Certified Phish', desc: 'Fall for an obvious trap.' },
     rmrf: { icon: '💣', name: 'Chaos Agent', desc: 'Attempt to delete the universe.' },
     neofetch: { icon: '🐧', name: 'I Use Sigma btw', desc: 'Run neofetch.' },
     doom: { icon: '👹', name: 'Can It Run Doom?', desc: 'It cannot.' },
     rootkit: { icon: '#️⃣', name: 'I Am Root', desc: 'Successfully sudo.' },
-    collector: { icon: '🧩', name: 'Collector', desc: 'Recover all four key segments.' },
-    speedrun: { icon: '⚡', name: 'Speedrunner', desc: 'Win in under 4 minutes.' },
-    ghost: { icon: '👻', name: 'Ghost Protocol', desc: 'Win with trace under 30%.' },
-    clutch: { icon: '😰', name: 'Clutch', desc: 'Win with trace at 85% or higher.' },
+    collector: { icon: '🧩', name: 'Collector', desc: 'Locate all six key segments.' },
+    speedrun: { icon: '⚡', name: 'Speedrunner', desc: 'Win in under 6 real minutes.' },
+    untouchable: { icon: '👻', name: 'Untouchable', desc: 'Win without ever losing a firewall fight.' },
+    dawn: { icon: '🌅', name: 'Dawn Patrol', desc: 'Win after 5:00 AM.' },
     bigbrain: { icon: '🧠', name: 'Big Brain', desc: 'Win without using hints.' },
     grindset: { icon: 'Σ', name: 'Sigma Grindset', desc: 'Win on Σ SIGMA difficulty.' },
     sigma_rank: { icon: '👑', name: 'Truly Sigma', desc: 'Achieve rank Σ.' },
@@ -183,7 +279,7 @@ const ACHIEVEMENTS = {
 let unlocked = Store.get('achievements', {});
 
 function unlock(id) {
-    if (State.runAchievements.includes(id)) return;
+    if (!ACHIEVEMENTS[id] || State.runAchievements.includes(id)) return;
     State.runAchievements.push(id);
     if (unlocked[id]) return;
     unlocked[id] = Date.now();
@@ -210,14 +306,14 @@ function renderLeaderboard(ol) {
     const board = Store.get('leaderboard', []);
     ol.innerHTML = board.length
         ? board.map(r => `<li><span class="lb-rank r-${r.rank === 'Σ' ? 'sigma' : r.rank}">${r.rank}</span> ${r.score.toLocaleString()} pts <small>${fmtTime(r.time)} · ${r.diff}</small></li>`).join('')
-        : '<li class="lb-empty">No records yet. Be the first.</li>';
+        : '<li class="lb-empty">No survivors yet.</li>';
 }
 
 function showTitle() {
     State.phase = 'title';
     els.title.classList.remove('hidden');
     renderLeaderboard($('#title-leaderboard'));
-    $('#title-ach-count').innerText = `${Object.keys(unlocked).length} / ${Object.keys(ACHIEVEMENTS).length}`;
+    $('#title-ach-count').innerText = `${Object.keys(unlocked).filter(k => ACHIEVEMENTS[k]).length} / ${Object.keys(ACHIEVEMENTS).length}`;
     const lastDiff = Store.get('difficulty', 'normal');
     $$('.diff-btn').forEach(b => b.classList.toggle('selected', b.dataset.diff === lastDiff));
     State.difficulty = lastDiff;
@@ -243,51 +339,60 @@ function startRun() {
     State.startTime = Date.now();
     els.desktop.classList.remove('hidden');
     $$('.window').forEach(w => {
-        w.style.top = (5 + Math.random() * 15) + '%';
-        w.style.left = (12 + Math.random() * 35) + '%';
+        w.style.top = (4 + Math.random() * 12) + '%';
+        w.style.left = (12 + Math.random() * 30) + '%';
     });
-    updateClock();
-    setTrace(0);
-    State.timers.push(setInterval(updateClock, 1000));
+    startAmbient();
     const diff = DIFFICULTY[State.difficulty];
-    if (diff.traceEveryMs) State.timers.push(setInterval(() => addTrace(1, true), diff.traceEveryMs));
+    updateClock();
+    State.timers.push(setInterval(tickNight, diff.minuteMs));
+    State.timers.push(setInterval(updateClock, 1000));
     scheduleIntrusion();
-    // Deliver mail over time for a sense of life
+    scheduleVisitor(diff.visitorMin + Math.random() * (diff.visitorMax - diff.visitorMin));
     deliverMail();
     setTimeout(() => focusWindow('pdf-viewer'), 400);
     termBoot();
-    toast(`Session started on <b>${diff.label}</b>. Read <b>How to Play.pdf</b> first.`, 'info', 5000);
-}
-
-function updateClock() {
-    const now = new Date();
-    els.clock.innerText = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    if (State.phase === 'playing') els.runTimer.innerText = fmtTime((Date.now() - State.startTime) / 1000);
+    toast(`It's 10:00 PM. You have until <b>dawn</b>. Read <b>How to Play.pdf</b> first.`, 'info', 6000);
 }
 
 // ============================================================
-// TRACE
+// NIGHT CLOCK
 // ============================================================
-function setTrace(v) {
-    State.trace = Math.max(0, Math.min(100, v));
-    els.traceFill.style.width = State.trace + '%';
-    els.tracePct.innerText = Math.floor(State.trace) + '%';
-    const level = State.trace >= 75 ? 'crit' : State.trace >= 45 ? 'warn' : 'ok';
-    document.body.dataset.trace = level;
-    if (State.trace >= 100 && State.phase === 'playing') gameOver();
+const nightHour = () => Math.floor(State.gameMinutes / 60) % 24;
+function fmtNight(min = State.gameMinutes) {
+    const h = Math.floor(min / 60) % 24, m = min % 60;
+    return `${h % 12 || 12}:${pad2(m)} ${h < 12 ? 'AM' : 'PM'}`;
 }
-function addTrace(v, passive = false) {
+const isOddHour = () => nightHour() % 2 === 1;
+
+function tickNight() {
+    if (State.phase !== 'playing' || State.minigameActive) return;
+    const prevHour = nightHour();
+    State.gameMinutes++;
+    updateClock();
+    if (nightHour() !== prevHour) onHourChange();
+    if (State.gameMinutes >= NIGHT_END) gameOver('dawn');
+}
+function onHourChange() {
+    const h = nightHour();
+    playTone(1046, 0.4, 'sine', 0, 0.04);
+    if (h === 4) toast('🌒 4:00 AM. Two hours until the circuit collapses.', 'danger', 4500);
+    if (h === 5) toast('🌘 5:00 AM. One hour left.', 'danger', 4500);
+    if (currentUrl() === SITES.signals && !els.browser.viewport.querySelector('.dw-loading')) renderPage(SITES.signals);
+}
+function loseTime(min, why) {
     if (State.phase !== 'playing') return;
-    if (passive && State.minigameActive) return;
-    const before = State.trace;
-    setTrace(State.trace + v);
-    if (!passive && v > 0) {
-        toast(`TRACE +${v}%`, 'danger', 1800);
-    }
-    if (before < 75 && State.trace >= 75) {
-        toast('⚠ TRACE CRITICAL. They are close.', 'danger', 4000);
-        Sounds.alert();
-    }
+    State.gameMinutes += min;
+    State.stats.minutesLost += min;
+    updateClock();
+    toast(`⏱ ${why}: <b>-${min} min</b> (now ${fmtNight()})`, 'danger', 2500);
+    if (State.gameMinutes >= NIGHT_END) gameOver('dawn');
+}
+function updateClock() {
+    els.clock.innerText = fmtNight();
+    const left = NIGHT_END - State.gameMinutes;
+    document.body.dataset.night = left <= 60 ? 'late' : left <= 120 ? 'warn' : 'ok';
+    if (State.phase === 'playing') els.runTimer.innerText = fmtTime((Date.now() - State.startTime) / 1000);
 }
 
 // ============================================================
@@ -296,21 +401,20 @@ function addTrace(v, passive = false) {
 function markFound(i) {
     if (State.found[i] || State.phase !== 'playing') return;
     State.found[i] = true;
-    const el = $(`.seg[data-seg="${i + 1}"]`);
-    el.classList.add('found');
+    $(`.seg[data-seg="${i + 1}"]`).classList.add('found');
     toast(`🧩 KEY SEGMENT 0${i + 1} LOCATED`, 'success');
     Sounds.segment();
     if (State.found.every(Boolean)) {
         unlock('collector');
-        toast('All 4 segments located. Assemble them in order and run the <b>Decoder</b>.', 'info', 6000);
+        toast('All six segments located. Join them in order and run <b>decrypt &lt;key&gt;</b> in the terminal.', 'info', 7000);
     }
 }
 
-// Selecting/copying a segment anywhere counts as finding it
 document.addEventListener('selectionchange', () => {
     const s = String(window.getSelection() || '').replace(/\s/g, '').toLowerCase();
-    if (s.length < 8) return;
+    if (s.length < SEG_LEN) return;
     CONFIG.SEGMENTS.forEach((seg, i) => {
+        if (i >= 4) return; // radio + source-only segments are tracked elsewhere
         if (s.includes(seg) || (i === 2 && s.includes(reverse(seg)))) markFound(i);
     });
 });
@@ -342,9 +446,7 @@ function minimizeWindow(appId) {
 }
 
 $$('.window').forEach(w => {
-    w.addEventListener('mousedown', () => {
-        if (!w.classList.contains('focused')) focusWindow(w.dataset.app);
-    });
+    w.addEventListener('mousedown', () => { if (!w.classList.contains('focused')) focusWindow(w.dataset.app); });
     w.querySelector('.win-btn.min').onclick = (e) => { e.stopPropagation(); minimizeWindow(w.dataset.app); };
     w.querySelector('.win-btn.close').onclick = (e) => { e.stopPropagation(); minimizeWindow(w.dataset.app); };
     makeDraggable(w);
@@ -352,18 +454,15 @@ $$('.window').forEach(w => {
 
 function makeDraggable(el) {
     const header = el.querySelector('.title-bar');
-    let sx = 0, sy = 0, ox = 0, oy = 0;
     header.addEventListener('mousedown', (e) => {
         if (e.target.closest('.win-btn')) return;
         e.preventDefault();
-        sx = e.clientX; sy = e.clientY; ox = el.offsetLeft; oy = el.offsetTop;
+        const sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop;
         focusWindow(el.dataset.app);
         const move = (ev) => {
             const ws = $('#workspace');
-            const nx = Math.min(Math.max(ox + ev.clientX - sx, -el.offsetWidth + 80), ws.clientWidth - 80);
-            const ny = Math.min(Math.max(oy + ev.clientY - sy, 0), ws.clientHeight - 36);
-            el.style.left = nx + 'px';
-            el.style.top = ny + 'px';
+            el.style.left = Math.min(Math.max(ox + ev.clientX - sx, -el.offsetWidth + 80), ws.clientWidth - 80) + 'px';
+            el.style.top = Math.min(Math.max(oy + ev.clientY - sy, 0), ws.clientHeight - 36) + 'px';
         };
         const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
         document.addEventListener('mousemove', move);
@@ -392,7 +491,6 @@ $$('.desktop-icon').forEach(icon => {
 });
 $('#workspace').addEventListener('click', () => $$('.desktop-icon').forEach(i => i.classList.remove('selected')));
 
-// Start menu
 const startMenu = $('#start-menu');
 $('#start-menu-btn').onclick = (e) => { e.stopPropagation(); Sounds.click(); startMenu.classList.toggle('hidden'); startMenu.style.zIndex = ++State.zIndexCounter; };
 document.addEventListener('click', (e) => { if (!startMenu.contains(e.target)) startMenu.classList.add('hidden'); });
@@ -400,296 +498,454 @@ $$('#start-menu [data-open]').forEach(b => b.onclick = () => { startMenu.classLi
 $('#menu-reboot').onclick = () => location.reload();
 
 // ============================================================
-// BROWSER
+// LIGHTS & THE VISITOR
 // ============================================================
-const Pages = {
-    'local://home': () => `
-        <h1>🚀 Intranet Portal</h1>
-        <div class="news-feed">
-            <h3>📢 Company Announcements</h3>
-            <p><strong>IT Alert:</strong> The printer on 3rd floor is ON FIRE. Do not use.</p>
-            <p><strong>HR Update:</strong> "Casual Fridays" are suspended until morale improves.</p>
-            <p><strong>Security Warning:</strong> Phishing attempts are up 300%. If an email offers you a yacht, it is not a real yacht.</p>
-            <p><strong>Security Notice:</strong> The master key has been split into 4 segments per Procedure 7-Σ. See your inbox.</p>
-        </div>
-        <hr>
-        <h3>My Tickets</h3>
-        <ul>
-            <li>[OPEN] Reset password for user 'admin' (Ticket #992)</li>
-            <li>[OPEN] Someone keeps leaving secrets in email (Ticket #1337)</li>
-            <li>[CLOSED] Install 'Doom' on server (Ticket #666) - REJECTED</li>
-        </ul>
-        <p><em>System Status: <span style="color:red">CRITICAL FAILURE</span></em></p>
-    `,
-    'local://project-alpha': () => `
-        <h1>🗂 Project Repository</h1>
-        <p>Index of active and archived work streams.</p>
-        <details>
-            <summary>📂 <strong>Project Beta (Active)</strong></summary>
-            <p>Status: On Track</p>
-            <p>Developing next-gen AI that refuses to open pod bay doors. Beta testing phase.</p>
-        </details>
-        <details>
-            <summary>📂 <strong>Project Gamma (Planning)</strong></summary>
-            <p>Status: Ideation</p>
-            <p>Blockchain-based toaster. Funding pending.</p>
-            <details>
-                <summary>Build Artifacts</summary>
-                <p>No builds yet. Toaster refuses to compile.</p>
-                <p style="font-size:0.8em;color:#666">Manifest Checksum: <span style="font-family:monospace">${hex(8)}</span> (draft — not a key segment)</p>
-            </details>
-        </details>
-        <details>
-            <summary>📂 <strong>Project Alpha (DEPRECATED)</strong></summary>
-            <div style="border: 1px solid #555; padding: 10px; background: #111; color:#ccc">
-                <p style="color:#ccc"><strong>⚠ ARCHIVED ⚠</strong></p>
-                <p style="color:#ccc">This codebase has been moved to cold storage.</p>
-                <details>
-                    <summary>View Technical Specs</summary>
-                    <p>Architecture: Monolithic</p>
-                    <p>Legacy Compiler: v1.0.2</p>
-                </details>
-                <details id="alpha-artifacts">
-                    <summary>View Build Artifacts</summary>
-                    <p>Build 2024-01-15: FAILED</p>
-                    <p>Build 2024-01-14: SUCCESS</p>
-                    <p style="font-size: 0.8em; color: #666;">
-                        Manifest Checksum [SEG-01]:
-                        <span class="hash-fragment" style="font-family: monospace; color: #444;">${CONFIG.SEGMENTS[0]}</span>
-                    </p>
-                </details>
-            </div>
-        </details>
-    `,
-    'local://hash-tool': () => `
-        <div class="hash-tool-container">
-            <h1>🔐 Cryptographic Decoder</h1>
-            <p>Secure terminal for hash verification. Input: 32 hex characters (SEG-01 → SEG-04).</p>
-            <input type="text" id="hash-tool-input" class="hash-input" placeholder="Paste composed hash key..." spellcheck="false" maxlength="64">
-            <div class="hash-counter"><span id="hash-count">0</span>/32</div>
-            <button id="hash-tool-btn" class="primary-btn">INITIALIZE DECODE</button>
-            <div class="progress-bar"><div class="progress-bar-fill"></div></div>
-            <div class="seg-check"></div>
-            <div class="log-output"></div>
-        </div>
-    `,
-    'local://hr-portal': () => `
-        <h1>👔 Human Resources</h1>
-        <p>Welcome, Employee #42.</p>
-        <div class="spotlight">
-            <div class="spotlight-pic">🧔🐈</div>
-            <div>
-                <h3>⭐ Employee Spotlight: Dave (SysAdmin)</h3>
-                <p>Dave has kept our servers running for 11 years using nothing but duct tape and spite.
-                In his spare time he enjoys long walks with his beloved cat, <strong>${PET[0].toUpperCase() + PET.slice(1)}</strong>,
-                who he says "is basically my whole personality, and also my password for everything."</p>
-                <p><em>HR reminder: please do not share passwords in Spotlight interviews. — HR</em></p>
-            </div>
-        </div>
-        <details>
-            <summary>Employee Handbook</summary>
-            <p>Rule 1: The beatings will continue until morale improves.</p>
-            <p>Rule 2: No fish in the microwave.</p>
-            <p>Rule 3: Never write passwords down. Memorize your pet's name instead.</p>
-        </details>
-        <details>
-            <summary>Holiday Calendar</summary>
-            <p>Next holiday: 2029 (tentative).</p>
-        </details>
-    `,
-    'local://sys-admin': () => `
-        <h1>⚙ System Administration</h1>
-        <p><strong>UNAUTHORIZED ACCESS IS A FELONY.</strong></p>
-        <details>
-            <summary>Network Topology</summary>
-            <pre>
-[Gateway] <--> [Firewall] <--> [You]
-                |
-             [Server App]
-            </pre>
-        </details>
-        <details>
-            <summary>Live Server Logs</summary>
-            <div style="font-family: monospace; font-size: 10px; color: #0f0; background: #000; padding: 5px; height: 100px; overflow-y: scroll;">
-                [INFO] Daemon started<br>
-                [WARN] High memory usage in sector 7G<br>
-                [INFO] User 'guest' timed out<br>
-                [ERR] Kernel panic in module: verify.js<br>
-                [INFO] Garbage collection...<br>
-                [INFO] Build integrity check passed.<br>
-                [DEBUG] Loaded config.sys<br>
-                [DEBUG] Key segment 04 moved to /root (terminal). Root only.<br>
-                [TRACE] Null pointer exception<br>
-                ...
-            </div>
-        </details>
-        <details>
-            <summary>Legacy Recovery</summary>
-            <p>Use in case of emergency only.</p>
-            <div style="margin-top: 10px; padding: 8px; border: 1px dashed red;">
-                <p><strong>System Override Key [SEG-02]:</strong></p>
-                <p>ID: <span class="redacted">${CONFIG.SEGMENTS[1]}</span></p>
-                <p style="font-size:0.75em;color:#999">Redaction applied by intern via CSS. "It's totally secure," he said.</p>
-            </div>
-        </details>
-    `,
-    'local://legacy-docs': () => `
-        <h1>📚 Archive</h1>
-        <p>Old documentation. Most of this is wrong.</p>
-        <p>Search results for "Hash":</p>
-        <ul>
-            <li>Hash Browns (Cafeteria Menu)</li>
-            <li>#HashTag (Social Media Policy)</li>
-            <li>System Hash (v1.0) - <span style="text-decoration: line-through;">${hex(8)}</span> (EXPIRED)</li>
-            <li>Procedure 7-Σ: "Split the key into four. Hide them where nobody looks. Pray."</li>
-        </ul>
-        <p style="color:#bbb;font-size:0.8em">Fun fact: the terminal has a <code>rev</code> command for people who write things backwards.</p>
-    `,
-};
-
-const nav = { history: ['local://home'], index: 0 };
-
-function renderPage(url) {
-    const page = Pages[url];
-    els.browser.viewport.innerHTML = page ? page() : '<h1>404 Not Found</h1>';
-    els.browser.urlBar.value = url;
-    els.browser.links.forEach(l => l.classList.toggle('active', l.dataset.url === url));
-    els.browser.back.disabled = nav.index <= 0;
-    els.browser.fwd.disabled = nav.index >= nav.history.length - 1;
-    els.browser.viewport.scrollTop = 0;
-
-    if (url === 'local://hash-tool') initHashTool();
-    if (url === 'local://project-alpha') {
-        const d = $('#alpha-artifacts');
-        d.addEventListener('toggle', () => { if (d.open) markFound(0); });
+function setLights(off) {
+    if (State.phase !== 'playing' || State.lightsOff === off) return;
+    State.lightsOff = off;
+    Sounds.lightSwitch();
+    els.lights.classList.toggle('hidden', !off);
+    els.lightsBtn.classList.toggle('off', off);
+    document.body.classList.toggle('lights-off', off);
+    const v = State.visitor;
+    if (off) {
+        els.lightsMsg.innerHTML = 'The lights are off.<br><small>Press <b>L</b> or click to turn them back on.</small>';
+        if (document.activeElement) document.activeElement.blur();
+        if (v && v.stage === 'approach') v.timeouts.push(setTimeout(beginHold, 900));
+    } else if (v && v.stage === 'hold') {
+        jumpscare();
     }
 }
-
-function loadPage(url) {
-    nav.history = nav.history.slice(0, nav.index + 1);
-    if (nav.history[nav.index] !== url) { nav.history.push(url); nav.index++; }
-    renderPage(url);
-}
-els.browser.links.forEach(l => l.onclick = () => { Sounds.click(); loadPage(l.dataset.url); });
-els.browser.back.onclick = () => { if (nav.index > 0) { nav.index--; renderPage(nav.history[nav.index]); } };
-els.browser.fwd.onclick = () => { if (nav.index < nav.history.length - 1) { nav.index++; renderPage(nav.history[nav.index]); } };
-els.browser.reload.onclick = () => renderPage(nav.history[nav.index]);
-renderPage('local://home');
-
-// ============================================================
-// DECODER (persistent across page navigation)
-// ============================================================
-function initHashTool() {
-    const input = $('#hash-tool-input');
-    const btn = $('#hash-tool-btn');
-    const count = $('#hash-count');
-    input.value = State.decode.input;
-    const updateCount = () => {
-        const n = input.value.trim().length;
-        count.innerText = n;
-        count.parentElement.classList.toggle('ok', n === 32);
-    };
-    input.oninput = updateCount;
-    input.onkeydown = (e) => { if (e.key === 'Enter') btn.click(); };
-    updateCount();
-    btn.onclick = () => startDecoding(input.value);
-    renderDecode();
-}
-
-function renderDecode() {
-    const btn = $('#hash-tool-btn');
-    if (!btn) return; // decoder page not open
-    const d = State.decode;
-    const prog = $('.progress-bar'), fill = $('.progress-bar-fill'), logs = $('.log-output'), segs = $('.seg-check');
-    btn.disabled = d.running;
-    btn.innerText = d.running ? 'DECODING...' : 'INITIALIZE DECODE';
-    $('#hash-tool-input').disabled = d.running;
-    if (d.running || d.logs.length) {
-        prog.style.display = 'block';
-        logs.style.display = 'block';
-    }
-    fill.style.width = d.progress + '%';
-    logs.innerHTML = d.logs.join('<br>');
-    logs.scrollTop = logs.scrollHeight;
-    segs.innerHTML = d.result ? d.result.map((ok, i) => `<span class="${ok ? 'ok' : 'bad'}">SEG-0${i + 1} ${ok ? '✓' : '✗'}</span>`).join('') : '';
-}
-
-function decodeLog(line) {
-    State.decode.logs.push(line);
-    if (State.decode.logs.length > 60) State.decode.logs.shift();
-}
-
-let decodeInterval = null;
-function startDecoding(raw) {
-    const input = raw.trim().toLowerCase().replace(/\s/g, '');
-    const d = State.decode;
-    if (d.running) return;
-    if (!input) { toast('Decoder needs a hash. Paste your assembled key.', 'danger'); Sounds.error(); return; }
-    if (!/^[0-9a-f]{32}$/.test(input)) {
-        toast(`Key must be exactly 32 hex characters (0-9, a-f). You have ${input.length}.`, 'danger', 4000);
-        Sounds.error();
+els.lightsBtn.onclick = (e) => { e.stopPropagation(); setLights(!State.lightsOff); };
+els.lights.addEventListener('click', () => {
+    if (State.visitor && State.visitor.stage === 'hold') return; // movement check handles this
+    setLights(false);
+});
+document.addEventListener('keydown', (e) => {
+    if (State.phase !== 'playing') return;
+    const typing = e.target.matches && e.target.matches('input, textarea') && !State.lightsOff;
+    if ((e.key === 'l' || e.key === 'L') && !typing && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setLights(!State.lightsOff);
         return;
     }
-    d.input = input;
-    d.running = true;
-    d.progress = 0;
-    d.result = null;
-    d.logs = ['> CONNECTING TO KEYSTORE...'];
-    d.triggeredAt = new Set();
-    runDecodeLoop();
+    noticeMovement(999);
+});
+let lastMouse = null;
+document.addEventListener('mousemove', (e) => {
+    if (lastMouse) noticeMovement(Math.hypot(e.clientX - lastMouse.x, e.clientY - lastMouse.y));
+    lastMouse = { x: e.clientX, y: e.clientY };
+});
+document.addEventListener('mousedown', () => noticeMovement(999), true);
+
+function noticeMovement(dist) {
+    const v = State.visitor;
+    if (!v || v.stage !== 'hold' || Date.now() < v.armedAt) return;
+    v.moved += dist;
+    if (v.moved > 12) jumpscare();
 }
 
-function runDecodeLoop() {
-    const d = State.decode;
-    clearInterval(decodeInterval);
-    renderDecode();
-    decodeInterval = setInterval(() => {
-        if (State.phase !== 'playing') { clearInterval(decodeInterval); return; }
-        d.progress = Math.min(100, d.progress + 2.5);
-        if (Math.random() > 0.6) decodeLog(`> Analyzing block 0x${hex(4)}...`);
+function scheduleVisitor(sec) {
+    State.timers.push(setTimeout(() => startVisitor(false), sec * 1000));
+}
 
-        // Firewall triggers
-        const checkpoints = State.difficulty === 'sigma' ? [40, 75] : [40];
-        for (const cp of checkpoints) {
-            if (d.progress >= cp && !d.triggeredAt.has(cp)) {
-                d.triggeredAt.add(cp);
-                const shouldTrigger = !State.hasBeenHacked || Math.random() < 0.35;
-                if (shouldTrigger) {
-                    clearInterval(decodeInterval);
-                    decodeLog('> <span style="color:#f55">!! COUNTERMEASURE DETECTED !!</span>');
-                    renderDecode();
-                    triggerMinigame(
-                        () => { decodeLog('> Countermeasure neutralized. Resuming.'); runDecodeLoop(); },
-                        () => { d.running = false; decodeLog('> <span style="color:#f55">DECODE ABORTED. Firewall breached.</span>'); renderDecode(); }
-                    );
-                    return;
-                }
-            }
-        }
+function startVisitor(urgent) {
+    if (State.phase !== 'playing' || State.visitor) return;
+    if (State.minigameActive) { State.timers.push(setTimeout(() => startVisitor(urgent), 3000)); return; }
+    const diff = DIFFICULTY[State.difficulty];
+    const react = urgent ? diff.react * 0.8 : diff.react;
+    const v = State.visitor = { stage: 'approach', timeouts: [], moved: 0, armedAt: 0 };
+    document.body.classList.add('visitor-near');
+    toast(pick(['🚪 Footsteps in the hallway. Getting closer.', '🚪 Someone is on the stairs.', '🚪 Something is walking toward your door.']) + '<br><small>Lights off (<b>L</b>). Don\'t move.</small>', 'danger', 4000);
+    const steps = Math.max(4, Math.floor(react / 650));
+    for (let i = 0; i < steps; i++) v.timeouts.push(setTimeout(() => Sounds.step(i / steps), i * (react / steps)));
+    v.timeouts.push(setInterval(() => Sounds.heartbeat(), 900));
+    if (State.lightsOff) v.timeouts.push(setTimeout(beginHold, 1200));
+    v.timeouts.push(setTimeout(() => { if (State.visitor === v && v.stage === 'approach') jumpscare(); }, react));
+}
 
-        if (d.progress >= 100) {
-            clearInterval(decodeInterval);
-            d.running = false;
-            d.result = CONFIG.SEGMENTS.map((seg, i) => d.input.substring(i * 8, i * 8 + 8) === seg);
-            if (d.input === CONFIG.FULL_HASH) {
-                decodeLog('> SUCCESS. DECRYPTED.');
-                decodeLog(`> PROTOCOL CODE: <span class="decoded-code">${CONFIG.DECODED_CODE}</span>`);
-                decodeLog('> Enter this code in System Verify (🔒).');
+function beginHold() {
+    const v = State.visitor;
+    if (!v || v.stage !== 'approach' || !State.lightsOff) return;
+    v.stage = 'hold';
+    v.armedAt = Date.now() + 500;
+    v.moved = 0;
+    const diff = DIFFICULTY[State.difficulty];
+    els.lightsMsg.innerHTML = '<span class="hold-text">Don\'t move.</span>';
+    Sounds.knock();
+    v.timeouts.push(setTimeout(() => { if (State.visitor === v) { els.lightsMsg.innerHTML = '<span class="hold-text">It\'s listening.</span>'; Sounds.handle(); } }, diff.still * 0.45));
+    v.timeouts.push(setTimeout(() => { if (State.visitor === v) Sounds.step(0.5); }, diff.still * 0.8));
+    v.timeouts.push(setTimeout(() => { if (State.visitor === v) survivedVisitor(); }, diff.still));
+}
+
+function clearVisitor() {
+    const v = State.visitor;
+    if (!v) return;
+    v.timeouts.forEach(t => { clearTimeout(t); clearInterval(t); });
+    State.visitor = null;
+    document.body.classList.remove('visitor-near');
+}
+
+function survivedVisitor() {
+    clearVisitor();
+    State.stats.visitorsSurvived++;
+    unlock('survivor');
+    els.lightsMsg.innerHTML = 'The footsteps fade away down the hall.<br><small>Press <b>L</b> or click to turn the lights back on.</small>';
+    const diff = DIFFICULTY[State.difficulty];
+    scheduleVisitor(diff.visitorMin + Math.random() * (diff.visitorMax - diff.visitorMin));
+}
+
+function jumpscare() {
+    if (State.phase !== 'playing') return;
+    State.phase = 'over';
+    clearVisitor();
+    stopTimers();
+    stopAmbient();
+    els.minigame.overlay.classList.add('hidden');
+    const js = $('#jumpscare');
+    js.classList.remove('hidden');
+    const c = $('#jumpscare-canvas');
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    const ctx = c.getContext('2d');
+    Sounds.scream();
+    const t0 = performance.now();
+    (function frame(t) {
+        drawFace(ctx, c.width, c.height, Math.max(0, (t - t0) / 1500));
+        if (t - t0 < 1500) requestAnimationFrame(frame);
+        else { js.classList.add('hidden'); gameOver('visitor'); }
+    })(t0);
+}
+
+function drawFace(ctx, w, h, p) {
+    ctx.fillStyle = Math.random() < 0.2 ? '#2a0000' : '#000';
+    ctx.fillRect(0, 0, w, h);
+    const s = Math.min(w, h) * (0.7 + p * 0.9);
+    const cx = w / 2 + (Math.random() - 0.5) * 40, cy = h / 2 + s * 0.05 + (Math.random() - 0.5) * 40;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((Math.random() - 0.5) * 0.12);
+    // gaunt head
+    const g = ctx.createRadialGradient(0, -s * 0.15, s * 0.02, 0, 0, s * 0.55);
+    g.addColorStop(0, '#9c968a'); g.addColorStop(0.45, '#4a463f'); g.addColorStop(1, '#000');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -s * 0.52);
+    ctx.bezierCurveTo(s * 0.4, -s * 0.5, s * 0.34, s * 0.1, s * 0.14, s * 0.5);
+    ctx.lineTo(-s * 0.14, s * 0.5);
+    ctx.bezierCurveTo(-s * 0.34, s * 0.1, -s * 0.4, -s * 0.5, 0, -s * 0.52);
+    ctx.fill();
+    // hollow eyes with a red glint
+    for (const dx of [-1, 1]) {
+        const ex = dx * s * 0.12, ey = -s * 0.1;
+        const eg = ctx.createRadialGradient(ex, ey, 0, ex, ey, s * 0.11);
+        eg.addColorStop(0, '#000'); eg.addColorStop(0.7, '#000'); eg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath(); ctx.ellipse(ex, ey, s * 0.1, s * 0.13, dx * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff2020';
+        ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 25;
+        ctx.beginPath(); ctx.arc(ex + (Math.random() - 0.5) * 4, ey + s * 0.01, s * 0.012, 0, Math.PI * 2); ctx.fill();
+        ctx.shadowBlur = 0;
+        // streaks below eyes
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = s * 0.008;
+        ctx.beginPath(); ctx.moveTo(ex, ey + s * 0.1); ctx.lineTo(ex + dx * s * 0.01, ey + s * 0.3); ctx.stroke();
+    }
+    // stretched mouth with teeth
+    const mh = s * (0.12 + p * 0.14), my = s * 0.24;
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.ellipse(0, my, s * 0.09, mh, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d9d2bf';
+    for (let i = -4; i <= 4; i++) {
+        const tx = i * s * 0.018;
+        ctx.beginPath(); ctx.moveTo(tx - s * 0.008, my - mh * 0.85); ctx.lineTo(tx + s * 0.008, my - mh * 0.85); ctx.lineTo(tx, my - mh * 0.55); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(tx - s * 0.008, my + mh * 0.85); ctx.lineTo(tx + s * 0.008, my + mh * 0.85); ctx.lineTo(tx, my + mh * 0.55); ctx.fill();
+    }
+    ctx.restore();
+    // grain + vignette + tearing
+    for (let i = 0; i < 1500; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.18})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    const v = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.2, w / 2, h / 2, Math.max(w, h) * 0.7);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.9)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) {
+        const y = Math.random() * h, hh = 4 + rand(14);
+        ctx.drawImage(ctx.canvas, 0, y, w, hh, (Math.random() - 0.5) * 90, y, w, hh);
+    }
+}
+
+// ============================================================
+// BROWSER (Onyx)
+// ============================================================
+const NATO = { a: 'alfa', b: 'bravo', c: 'charlie', d: 'delta', e: 'echo', f: 'foxtrot', 0: 'zero', 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine' };
+const siteLink = (url, label) => `<a class="dw-link" data-url="${url}">${label}</a>`;
+const shortUrl = (url) => url.replace('http://', '');
+
+function captchaHtml() {
+    return State.captchaWord.split('').map(ch => {
+        const r = rand(50) - 25, y = rand(14) - 7, sz = 26 + rand(14);
+        return `<span style="transform:rotate(${r}deg) translateY(${y}px);font-size:${sz}px">${ch}</span>`;
+    }).join('');
+}
+
+const Pages = {
+    [INDEX_URL]: () => `
+<div class="dw dw-index">
+  <div class="dw-index-head">
+    <h1>⛧ THE INDEX ⛧</h1>
+    <p>a list of places you should not visit. updated whenever. <span class="blink">●</span> mirrors rotate nightly.</p>
+  </div>
+  <table class="dw-table">
+    <tr><th>service</th><th>address</th><th>notes</th></tr>
+    <tr><td>Dollhouse Archive</td><td>${siteLink(SITES.dollhouse, shortUrl(SITES.dollhouse))}</td><td>collector of "found objects". keeps everything in the attic.</td></tr>
+    <tr><td>Last Seen</td><td>${siteLink(SITES.lastseen, shortUrl(SITES.lastseen))}</td><td>missing persons board. bot-protected.</td></tr>
+    <tr><td>Tenants Board</td><td>${siteLink(SITES.tenants, shortUrl(SITES.tenants))}</td><td>forum for people who live in <i>that</i> building.</td></tr>
+    <tr><td>Lost Signals</td><td>${siteLink(SITES.signals, shortUrl(SITES.signals))}</td><td>numbers station logs. bring a radio.</td></tr>
+    <tr><td>Red Ledger</td><td>${siteLink(SITES.dead[0], shortUrl(SITES.dead[0]))}</td><td><s>marketplace</s> seized?</td></tr>
+    <tr><td>Quiet Room</td><td>${siteLink(SITES.dead[1], shortUrl(SITES.dead[1]))}</td><td>don't.</td></tr>
+    <tr><td>💰 FREE BTC GENERATOR 💰</td><td>${siteLink(SITES.honeypot, shortUrl(SITES.honeypot))}</td><td>100% legit no virus</td></tr>
+    <tr><td>Paper Faces</td><td>${siteLink(SITES.dead[2], shortUrl(SITES.dead[2]))}</td><td>offline since the incident.</td></tr>
+  </table>
+  <p class="dw-foot">not everything is listed. the network remembers what the index forgets.<br>
+  operators: the terminal knows how to <b>scan</b> for what's out there.</p>
+</div>`,
+
+    [SITES.dollhouse]: () => `
+<div class="dw dw-doll">
+  <h1>🎎 the dollhouse archive</h1>
+  <p class="dw-doll-sub">every object here was found somewhere. every object here belonged to someone.</p>
+  <details><summary>🚪 front hall</summary>
+    <p>A coat rack. Three coats. One is still warm.</p>
+    <p>Lot #${hex(SEG_LEN)}: a single child's shoe. (catalog number, not a key)</p>
+  </details>
+  <details><summary>🛏️ bedroom</summary>
+    <p>The bed is made. Nobody has slept in it in years. The pillow is wet.</p>
+    <details><summary>under the bed</summary><p>Dust. A drawing of this house, from the outside, at night. A figure in the window.</p></details>
+  </details>
+  <details><summary>🕯️ the stairs</summary>
+    <p>Thirteen steps up. Fourteen steps down.</p>
+    <details><summary>🪜 attic</summary>
+      <p>It smells like rain and old paper.</p>
+      <details><summary>📦 box #12</summary><p>Photographs. All the faces are scratched out.</p></details>
+      <details id="attic-box"><summary>📦 box #13</summary>
+        <p>A porcelain doll in a tiny lab coat. A paper tag is tied around its wrist:</p>
+        <p class="doll-tag">KEY SEGMENT 01: <span class="mono">${CONFIG.SEGMENTS[0]}</span></p>
+      </details>
+      <details><summary>📦 box #14</summary><p>Empty. The tape was cut from the inside.</p></details>
+    </details>
+  </details>
+</div>`,
+
+    [SITES.lastseen]: (raw) => (!State.captchaPassed && !raw) ? `
+<div class="dw dw-lastseen">
+  <h1>LAST SEEN</h1>
+  <div class="captcha-box">
+    <p>Prove you are human. Type the word.</p>
+    <div class="captcha-word">${captchaHtml()}</div>
+    <input id="captcha-input" type="text" autocomplete="off" spellcheck="false" placeholder="type here">
+    <button id="captcha-btn" class="primary-btn">I am human</button>
+    <p class="captcha-msg"></p>
+  </div>
+</div>` : `
+<div class="dw dw-lastseen">
+  <h1>LAST SEEN</h1>
+  <p class="ls-sub">if you know them, say nothing. they are not lost. they were taken.</p>
+  <div class="ls-grid">
+    <div class="ls-card"><div class="ls-face">👤</div><b>M. Ortega</b><small>last seen: laundromat, 2:14 AM</small></div>
+    <div class="ls-card"><div class="ls-face">👤</div><b>"the night clerk"</b><small>last seen: behind the counter. the till was full.</small></div>
+    <div class="ls-card"><div class="ls-face">👤</div><b>A. Lindqvist</b><small>last seen: answering a knock</small></div>
+    <div class="ls-card case"><div class="ls-face">📁</div><b>CASE #0451: the previous operator</b>
+      <small>last seen: this terminal. left a note.</small>
+      <p class="ls-note">"if anyone finds this, my key piece is <span class="redacted">${CONFIG.SEGMENTS[1]}</span> (SEG-02). the black bars are only paint."</p>
+    </div>
+    <div class="ls-card you"><div class="ls-face">👁️</div><b>YOU</b><small>last seen: tonight, ${fmtNight()}. still online.</small></div>
+  </div>
+</div>`,
+
+    [SITES.tenants]: () => `
+<div class="dw dw-tenants">
+  <h1>tenants board</h1>
+  <p class="tb-sub">for residents of 1408 Calder St. do NOT post your unit number.</p>
+  <div class="tb-thread">
+    <div class="tb-title">knocking at night??</div>
+    <div class="tb-post"><b>unit_3b</b><p>does anyone else hear footsteps in the hall after 11? they stop outside my door. then a knock. three times.</p></div>
+    <div class="tb-post"><b>old_marta</b><p>Turn your lights OFF the moment you hear the steps. Then don't move. Don't touch anything. It leaves if it thinks nobody is home.</p></div>
+    <div class="tb-post"><b>unit_3b</b><p>what happens if it thinks someone is home</p></div>
+    <div class="tb-post"><b>old_marta</b><p>Ask unit 5A. Oh wait.</p></div>
+  </div>
+  <div class="tb-thread">
+    <div class="tb-title">my cat is the only one i trust</div>
+    <div class="tb-post"><b>d4ve_sysop</b><p>11 years running the servers for this building. my cat <b>${cap(CONFIG.PET)}</b> is my whole personality. honestly her name is my password for everything, even root lol</p></div>
+    <div class="tb-post"><b>old_marta</b><p>Dave you cannot post that.</p></div>
+    <div class="tb-post"><b>d4ve_sysop</b><p>it's fine nobody reads this board</p></div>
+  </div>
+  <div class="tb-thread">
+    <div class="tb-title">sent u something</div>
+    <div class="tb-post"><b>j_doe</b><p>to whoever has the recovery terminal: check ur mail!! i wrote my piece backwards so the creeps cant read it 😎</p></div>
+  </div>
+  <div class="tb-thread">
+    <div class="tb-title">(no subject)</div>
+    <div class="tb-post"><b>???</b><p>i can see your window from here. your monitor is very bright.</p></div>
+  </div>
+</div>`,
+
+    [SITES.signals]: () => `
+<div class="dw dw-signals">
+  <h1>📻 LOST SIGNALS</h1>
+  <p>Logs of shortwave numbers stations that nobody admits to running.</p>
+  <div class="sig-list">
+    <div class="sig"><b>ΣIGMA-6</b> · <span class="mono">${CONFIG.FREQ} kHz</span><br><small>Transmits on <b>odd hours only</b> (11 PM, 1 AM, 3 AM, 5 AM). Spoken alphabet, hex. Listeners say it reads out "a piece of something".</small>
+      <div class="sig-status ${isOddHour() ? 'live' : ''}">${isOddHour() ? '● ON AIR NOW' : `○ off air. next broadcast at ${fmtNight((Math.floor(State.gameMinutes / 60) + 1) * 60)}`}</div></div>
+    <div class="sig"><b>The Lullaby</b> · <span class="mono">${CONFIG.DECOY_FREQS[0]} kHz</span><br><small>a music box, then a child counting backwards from a hundred. never reaches zero.</small></div>
+    <div class="sig"><b>Grey Lines</b> · <span class="mono">${CONFIG.DECOY_FREQS[1]} kHz</span><br><small>breathing. occasionally your name.</small></div>
+  </div>
+  <p class="sig-foot">You need a receiver. Recovery terminals ship with one: <code>radio &lt;freq&gt;</code></p>
+</div>`,
+
+    [SITES.mirror]: () => `
+<div class="dw dw-mirror">
+  <!-- you found the mirror. the browser only shows you the surface. -->
+  <!-- SEG-06: ${CONFIG.SEGMENTS[5]} -->
+  <h1>.ɘɿɘʜ ƨi ǫniʜɈon</h1>
+  <p>nothing is here.</p>
+  <p class="mirror-small">what a page shows you and what it is made of are different things.</p>
+</div>`,
+
+    [SITES.honeypot]: () => `
+<div class="dw dw-honey">
+  <h1>💰💰 FREE BTC GENERATOR 💰💰</h1>
+  <p>connecting your wallet... injecting payload... thank you for your cooperation.</p>
+</div>`,
+};
+
+const nav = { history: [INDEX_URL], index: 0, token: 0 };
+const currentUrl = () => nav.history[nav.index];
+
+function normalizeUrl(raw) {
+    let u = String(raw || '').trim().toLowerCase();
+    if (!u || u === 'index' || u === 'local://index' || u === 'home') return INDEX_URL;
+    u = u.replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    return 'http://' + u;
+}
+
+function renderSidebar() {
+    const url = currentUrl();
+    const items = [[INDEX_URL, '📑 The Index'], ...State.bookmarks.map(b => [b.url, '★ ' + escapeHtml(b.title)])];
+    els.browser.sidebar.innerHTML = items.map(([u, l]) => `<li data-url="${u}" class="${u === url ? 'active' : ''}">${l}</li>`).join('')
+        + (State.bookmarks.length ? '' : '<li class="sb-hint">☆ star a page to bookmark it</li>');
+    $$('.bookmarks li[data-url]').forEach(li => li.onclick = () => { Sounds.click(); loadPage(li.dataset.url); });
+}
+
+function siteTitle(url) {
+    const div = document.createElement('div');
+    div.innerHTML = Pages[url] ? Pages[url](true) : '';
+    const h = div.querySelector('h1');
+    return h ? h.textContent.trim().slice(0, 28) : shortUrl(url).slice(0, 16) + '…';
+}
+
+function updateChrome() {
+    const url = currentUrl();
+    els.browser.urlBar.value = url;
+    els.browser.back.disabled = nav.index <= 0;
+    els.browser.fwd.disabled = nav.index >= nav.history.length - 1;
+    els.browser.star.innerText = State.bookmarks.some(b => b.url === url) ? '★' : '☆';
+    els.browser.star.disabled = url === INDEX_URL;
+    renderSidebar();
+}
+
+function renderPage(url) {
+    const vp = els.browser.viewport;
+    const page = Pages[url];
+    vp.innerHTML = page ? page() : `
+<div class="dw dw-error">
+  <h1>Onion site not found</h1>
+  <p>The hidden service descriptor for <span class="mono">${escapeHtml(shortUrl(url))}</span> could not be found.</p>
+  <p class="mono small">Error 0xF0: the service is offline, never existed, or does not want to be found.</p>
+</div>`;
+    vp.scrollTop = 0;
+    updateChrome();
+
+    if (url === SITES.dollhouse) {
+        const d = $('#attic-box');
+        d.addEventListener('toggle', () => { if (d.open) markFound(0); });
+    }
+    if (url === SITES.lastseen && !State.captchaPassed) {
+        const inp = $('#captcha-input');
+        const submit = () => {
+            if (inp.value.trim().toLowerCase() === State.captchaWord) {
+                State.captchaPassed = true;
+                unlock('not_robot');
                 Sounds.success();
-                toast(`Decrypted! Code: <b>${CONFIG.DECODED_CODE}</b> — now open <b>Verify</b> 🔒`, 'success', 8000);
+                renderPage(url);
             } else {
-                State.stats.wrongDecodes++;
-                const good = d.result.filter(Boolean).length;
-                decodeLog(`> ERROR: HASH MISMATCH. ${good}/4 segments valid.`);
                 Sounds.error();
-                addTrace(5);
-                const body = $('.browser-body');
-                if (body) { body.classList.add('shake'); setTimeout(() => body.classList.remove('shake'), 500); }
+                State.captchaWord = pick(CONFIG.CAPTCHA_WORDS);
+                $('.captcha-word').innerHTML = captchaHtml();
+                $('.captcha-msg').innerText = 'Incorrect. New challenge issued.';
+                inp.value = '';
             }
-        }
-        renderDecode();
-    }, CONFIG.DECODE_TIME_MS / 40);
+        };
+        $('#captcha-btn').onclick = submit;
+        inp.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+    }
+    if (url === SITES.honeypot) {
+        unlock('phished');
+        toast('🍯 That was a honeypot. They\'re in your machine.', 'danger', 3500);
+        setTimeout(() => triggerMinigame(() => { }, () => { }), 1200);
+    }
 }
+
+function loadPage(raw, push = true) {
+    const url = normalizeUrl(raw);
+    if (push) {
+        nav.history = nav.history.slice(0, nav.index + 1);
+        if (nav.history[nav.index] !== url) { nav.history.push(url); nav.index++; }
+    }
+    const token = ++nav.token;
+    const vp = els.browser.viewport;
+    els.browser.urlBar.value = url;
+    if (url === INDEX_URL) { renderPage(url); return; }
+
+    const relays = ['de', 'nl', 'is', 'ro', 'ch', 'se', 'fi', 'ca', '??'];
+    const steps = [`Resolving ${shortUrl(url).slice(0, 10)}…`, `Building circuit: relay 1/3 [${pick(relays)}]`, `Building circuit: relay 2/3 [${pick(relays)}]`, `Building circuit: relay 3/3 [${pick(relays)}]`, 'Handshaking with hidden service…'];
+    vp.innerHTML = `<div class="dw-loading"><div class="dw-spinner"></div><div class="dw-steps"></div></div>`;
+    const stepsEl = vp.querySelector('.dw-steps');
+    const total = 900 + rand(1400);
+    steps.forEach((s, i) => setTimeout(() => {
+        if (token !== nav.token) return;
+        stepsEl.innerHTML += `<div>${s}</div>`;
+    }, (total / steps.length) * i));
+    setTimeout(() => {
+        if (token !== nav.token) return;
+        if (Math.random() < 0.08) {
+            vp.innerHTML = `<div class="dw dw-error"><h1>Circuit collapsed</h1><p>A relay dropped the connection. It happens. Try again.</p><button class="primary-btn" id="retry-btn">Try a new circuit</button></div>`;
+            $('#retry-btn').onclick = () => loadPage(url, false);
+            updateChrome();
+            return;
+        }
+        renderPage(url);
+    }, total);
+}
+
+els.browser.viewport.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-url]');
+    if (a) { e.preventDefault(); Sounds.click(); loadPage(a.dataset.url); }
+});
+els.browser.urlBar.addEventListener('keydown', (e) => { if (e.key === 'Enter') { loadPage(els.browser.urlBar.value); els.browser.urlBar.blur(); } });
+els.browser.urlBar.addEventListener('focus', () => els.browser.urlBar.select());
+els.browser.back.onclick = () => { if (nav.index > 0) { nav.index--; loadPage(currentUrl(), false); } };
+els.browser.fwd.onclick = () => { if (nav.index < nav.history.length - 1) { nav.index++; loadPage(currentUrl(), false); } };
+els.browser.reload.onclick = () => loadPage(currentUrl(), false);
+els.browser.star.onclick = () => {
+    const url = currentUrl();
+    if (url === INDEX_URL) return;
+    const i = State.bookmarks.findIndex(b => b.url === url);
+    if (i >= 0) State.bookmarks.splice(i, 1);
+    else State.bookmarks.push({ url, title: siteTitle(url) });
+    Sounds.click();
+    updateChrome();
+};
+renderPage(INDEX_URL);
 
 // ============================================================
 // FIREWALL MINIGAME
@@ -699,7 +955,7 @@ function scheduleIntrusion() {
     const delay = (diff.intrusionMin + Math.random() * (diff.intrusionMax - diff.intrusionMin)) * 1000;
     State.timers.push(setTimeout(() => {
         if (State.phase !== 'playing') return;
-        if (State.minigameActive || State.decode.running) { scheduleIntrusion(); return; }
+        if (State.minigameActive || State.decrypt || State.visitor || State.lightsOff) { State.timers.push(setTimeout(scheduleIntrusion, 0)); return; }
         triggerMinigame(() => { }, () => { });
         scheduleIntrusion();
     }, delay));
@@ -707,6 +963,7 @@ function scheduleIntrusion() {
 
 function triggerMinigame(onSuccess, onFail) {
     if (State.minigameActive || State.phase !== 'playing') return;
+    if (State.visitor || State.lightsOff) { State.timers.push(setTimeout(() => triggerMinigame(onSuccess, onFail), 2000)); return; }
     State.minigameActive = true;
     const diff = DIFFICULTY[State.difficulty];
     const mg = els.minigame;
@@ -716,8 +973,7 @@ function triggerMinigame(onSuccess, onFail) {
     const live = new Set();
     const timeouts = [];
 
-    mg.overlay.classList.remove('hidden');
-    mg.overlay.classList.remove('flash');
+    mg.overlay.classList.remove('hidden', 'flash');
     mg.grid.innerHTML = '';
     const updateHud = () => {
         mg.shields.innerText = '♥'.repeat(shields) + '♡'.repeat(3 - shields);
@@ -732,7 +988,7 @@ function triggerMinigame(onSuccess, onFail) {
 
     let countdown = 3;
     mg.title.innerText = `BREACH IN ${countdown}...`;
-    mg.sub.innerText = 'CLICK RED · AVOID BLUE';
+    mg.sub.innerText = 'CLICK RED · AVOID BLUE · LOSE AND THEY GET YOUR ADDRESS';
     const countInterval = setInterval(() => {
         countdown--;
         if (countdown > 0) { mg.title.innerText = `BREACH IN ${countdown}...`; Sounds.click(); }
@@ -744,23 +1000,18 @@ function triggerMinigame(onSuccess, onFail) {
         }
     }, 800);
 
-    function difficultyT() { return Math.min(1, deflected / total); }
+    const progress = () => Math.min(1, deflected / total);
 
     function spawnLoop() {
         if (over) return;
-        const hostilesRemaining = total - spawned;
-        if (hostilesRemaining > 0) {
-            const friendly = spawned > 1 && Math.random() < diff.friendly;
-            spawnNode(friendly);
-        }
-        const t = difficultyT();
-        const next = diff.spawnStart + (diff.spawnEnd - diff.spawnStart) * t;
+        if (spawned < total) spawnNode(spawned > 1 && Math.random() < diff.friendly);
+        const next = diff.spawnStart + (diff.spawnEnd - diff.spawnStart) * progress();
         if (spawned < total) timeouts.push(setTimeout(spawnLoop, next * (0.7 + Math.random() * 0.6)));
     }
 
     function spawnNode(friendly) {
         if (!friendly) spawned++;
-        const t = difficultyT();
+        const t = progress();
         const ttl = (diff.ttlStart + (diff.ttlEnd - diff.ttlStart) * t) * (friendly ? 1.1 : 1);
         const size = 56 + Math.random() * 34 - t * 12;
         const node = document.createElement('div');
@@ -816,8 +1067,7 @@ function triggerMinigame(onSuccess, onFail) {
                 const r = node.getBoundingClientRect();
                 popText(r.left + r.width / 2, r.top, 'BREACH', 'bad');
                 node.remove();
-                // A missed hostile still needs to be replaced so the round can finish
-                spawned--;
+                spawned--; // replace the missed node so the round can finish
                 damage();
                 if (!over) timeouts.push(setTimeout(spawnLoop, 300));
             }
@@ -850,13 +1100,12 @@ function triggerMinigame(onSuccess, onFail) {
             State.hasBeenHacked = true;
             if (!lostShield) { unlock('flawless'); points += 500; State.stats.defensePoints += 500; }
             mg.title.innerText = lostShield ? '✓ INTRUSION REPELLED' : '✓ FLAWLESS DEFENSE (+500)';
-            mg.sub.innerText = 'TRACE -8%';
+            mg.sub.innerText = 'YOUR LOCATION IS SAFE. FOR NOW.';
             Sounds.success();
-            setTrace(State.trace - 8);
         } else {
             State.stats.breached++;
             mg.title.innerText = '✗ FIREWALL BREACHED';
-            mg.sub.innerText = 'TRACE +20%';
+            mg.sub.innerText = 'YOUR ADDRESS HAS BEEN LEAKED';
             Sounds.lose();
         }
         updateHud();
@@ -865,7 +1114,13 @@ function triggerMinigame(onSuccess, onFail) {
             mg.grid.innerHTML = '';
             State.minigameActive = false;
             if (won) onSuccess();
-            else { addTrace(20); onFail(); }
+            else {
+                if (State.phase === 'playing') {
+                    toast('⚠ They have your address. <b>Someone is on the way.</b>', 'danger', 5000);
+                    State.timers.push(setTimeout(() => startVisitor(true), 6000 + rand(6000)));
+                }
+                onFail();
+            }
         }, 1400);
     }
 }
@@ -896,31 +1151,28 @@ function popText(x, y, text, cls) {
 // ============================================================
 const MAILS = [
     {
-        id: 'sec', from: 'IT Security', addr: 'security@sigma.corp', subject: 'MANDATORY: Procedure 7-Σ (Key Split)', delay: 0,
-        body: () => `<p>All staff,</p>
-        <p>Following last week's "incident", the master recovery key (32 hex) has been split into <b>four 8-character segments</b>. Assemble them <b>in order 01 → 04</b> only in an emergency.</p>
-        <ul>
-            <li><b>SEG-01</b> — where dead projects go to rest. Dig through the build artifacts.</li>
-            <li><b>SEG-02</b> — the admins keep theirs in Legacy Recovery. It has been "redacted".</li>
-            <li><b>SEG-03</b> — entrusted to J. Doe. God help us.</li>
-            <li><b>SEG-04</b> — root's home directory on the terminal. Root access only.</li>
-        </ul>
-        <p>— IT Security<br><small>This message will not self-destruct because the budget was cut.</small></p>`
+        id: 'curator', from: 'The Curator', addr: 'curator@index.onyx', subject: 'you have until dawn', delay: 0,
+        body: () => `<p>Operator,</p>
+        <p>The recovery key for this machine was cut into <b>six pieces</b> (6 hex characters each) and scattered across the network. Join them <b>in order, 01 → 06</b>, no spaces.</p>
+        <ol>
+            <li>A dollhouse keeps its secrets in the attic.</li>
+            <li>The missing have files. Some words are painted over.</li>
+            <li>J. Doe has one. Check your inbox.</li>
+            <li>Root's home directory. Ask the tenants about the man with the cat.</li>
+            <li>A voice on the radio, on odd hours.</li>
+            <li>An address the Index won't list. Look at what it's <i>made of</i>, not what it shows.</li>
+        </ol>
+        <p>Then run <code>decrypt &lt;key&gt;</code> in your terminal, and give the code to Verify.</p>
+        <p>The circuit collapses at <b>6:00 AM</b>. And if you hear footsteps: lights off. Don't move.</p>
+        <p>— C</p>`
     },
     {
-        id: 'jdoe', from: 'J. Doe', addr: 'j.doe@sigma.corp', subject: 're: my segment lol', delay: 0,
-        body: () => `<p>hey!! so security gave me SEG-03 and told me to keep it safe 😅</p>
-        <p>i wrote it <b>backwards</b> so hackers can't read it. genius right??</p>
+        id: 'jdoe', from: 'J. Doe', addr: 'j.doe@tenants.onyx', subject: 're: my piece lol', delay: 0,
+        body: () => `<p>hey!! the curator gave me piece #3 and said keep it safe 😅</p>
+        <p>i wrote it <b>backwards</b> so the creeps can't read it. genius right??</p>
         <p class="mono big">${reverse(CONFIG.SEGMENTS[2])}</p>
-        <p>pls don't tell anyone. also does anyone know how to un-backwards something? asking for me</p>
+        <p>pls don't tell anyone. also does anyone know how to un-backwards something? the terminal maybe?</p>
         <p>- J</p>`
-    },
-    {
-        id: 'dave', from: 'Dave (SysAdmin)', addr: 'dave@sigma.corp', subject: 'terminal root access', delay: 20,
-        body: () => `<p>If you need root on the recovery terminal, use <code>sudo</code>.</p>
-        <p>The password is the usual. I'm not putting it in an email, I'm not an idiot.</p>
-        <p>(Hint for future me: it's the name of my best friend, all lowercase. HR put her in the Spotlight. 🐈)</p>
-        <p>— Dave</p>`
     },
     {
         id: 'yacht', from: 'Prize Department', addr: 'winner@totally-legit-yachts.biz', subject: '🎉🛥️ YOU HAVE WON A FREE YACHT!!!', delay: 45,
@@ -930,12 +1182,14 @@ const MAILS = [
         <p><small>by clicking you agree to absolutely everything</small></p>`
     },
     {
-        id: 'hr', from: 'HR', addr: 'hr@sigma.corp', subject: 'Mandatory fun event (attendance required)', delay: 90,
-        body: () => `<p>Reminder: the Mandatory Fun Event is this Friday. Fun is mandatory. Attendance will be tracked. Smiling will be audited.</p><p>— HR</p>`
+        id: 'marta', from: 'old_marta', addr: 'marta@tenants.onyx', subject: 'are you the new one in 4C?', delay: 60,
+        body: () => `<p>I saw your light on. Nobody keeps their light on in this building after dark.</p>
+        <p>When you hear the steps, switch it off (press <b>L</b>). Then stay perfectly still until they leave. Don't touch the mouse. Don't touch the keys. I mean it.</p>
+        <p>— Marta</p>`
     },
     {
         id: 'unknown', from: '???', addr: 'null@0.0.0.0', subject: 'we see you', delay: 150,
-        body: () => `<p class="mono" style="color:#f55">we see you, operator.</p><p class="mono" style="color:#f55">every second you spend here, we get closer.</p><p class="mono" style="color:#f55">tick. tock.</p>`
+        body: () => `<p class="mono" style="color:#f55">we see you, operator.</p><p class="mono" style="color:#f55">4C. third floor. the light is on.</p><p class="mono" style="color:#f55">tick. tock.</p>`
     },
 ];
 const mailState = { delivered: [], read: new Set(), selected: null };
@@ -947,7 +1201,7 @@ function deliverMail() {
             mailState.delivered.unshift(m);
             renderMailList();
             if (m.delay > 0) { Sounds.mail(); toast(`✉️ New mail from <b>${m.from}</b>: ${escapeHtml(m.subject)}`, 'info'); }
-        }, m.delay * 1000 + (m.delay ? 0 : 10)));
+        }, m.delay * 1000 + 10));
     });
 }
 
@@ -971,7 +1225,7 @@ function openMail(id) {
     els.mail.view.innerHTML = `
         <div class="mail-head">
             <div class="mail-subject">${escapeHtml(m.subject)}</div>
-            <div class="mail-meta"><b>${m.from}</b> &lt;${m.addr}&gt; → operator@sigma.corp</div>
+            <div class="mail-meta"><b>${m.from}</b> &lt;${m.addr}&gt; → operator@4c.local</div>
         </div>
         <div class="mail-body">${m.body()}</div>`;
     renderMailList();
@@ -992,21 +1246,23 @@ const FS = {
     '/': { dir: true },
     '/home': { dir: true },
     '/home/operator': { dir: true },
-    '/home/operator/readme.txt': { content: () => 'Welcome to the Sigma recovery shell.\nType `help` for commands. Type `hint` if you are stuck (costs trace).' },
-    '/home/operator/todo.txt': { content: () => '- [x] split master key (Procedure 7-Σ)\n- [ ] stop J. Doe from emailing secrets\n- [ ] change root password from my cat\'s name (lowercase). someday.\n  -- dave' },
-    '/home/operator/.bash_history': { content: () => 'ls\ncd /root\ncat segment04.key\nsudo cat segment04.key\nrev hello\nsudo make me a sandwich' },
+    '/home/operator/readme.txt': { content: () => 'Sigma recovery shell.\nType `help` for commands, `man <cmd>` for details.\nThe decoder lives here now: `decrypt <key>`.' },
+    '/home/operator/notes.txt': { content: () => '- the Index doesn\'t list everything. `netscan` sees more.\n- browsers render pages. `curl` shows what they are made of.\n- the radio only catches ΣIGMA-6 on odd hours.\n- previous operator left in a hurry. door was open.' },
+    '/home/operator/nato.txt': { content: () => 'spoken alphabet cheat sheet\n' + Object.entries(NATO).map(([k, v]) => `  ${v.padEnd(8)} = ${k}`).join('\n') },
+    '/home/operator/.bash_history': { content: () => 'netscan\ncurl index\nradio 4625\nsudo cat /root/segment04.key\nrev olleh\nlights\nlights\nlights' },
     '/var': { dir: true },
     '/var/log': { dir: true },
-    '/var/log/auth.log': { content: () => `[auth] dave: sudo session opened for root\n[auth] dave: moved segment04.key -> /root/\n[auth] j.doe: emailed something to operator?? flagged.\n[auth] unknown: connection from 0.0.0.0 (TRACE INITIATED)` },
+    '/var/log/auth.log': { content: () => `[auth] d4ve: sudo session opened for root\n[auth] d4ve: moved segment04.key -> /root/\n[auth] operator(prev): session ended abnormally at 03:12 AM\n[auth] unknown: door sensor 4C OPEN` },
     '/etc': { dir: true },
-    '/etc/motd': { content: () => 'Σ Sigma OS — Recovery Mode\n"We do not negotiate with firewalls."' },
-    '/etc/shadow': { root: true, content: () => `root:$6$${hex(16)}:pet_name_lol\ndave:$6$${hex(16)}:see_root` },
+    '/etc/motd': { content: () => 'Σ Sigma OS — Recovery Mode\n"lights off. don\'t move."' },
+    '/etc/hosts': { content: () => `127.0.0.1   localhost\n# index      ${INDEX_URL}\n# (unlisted entries removed by admin)` },
+    '/etc/shadow': { root: true, content: () => `root:$6$${hex(16)}:same_as_daves_cat\nd4ve:$6$${hex(16)}:see_root` },
     '/root': { dir: true },
     '/root/segment04.key': { root: true, content: () => `-----BEGIN SIGMA SEGMENT-----\nSEG-04: ${CONFIG.SEGMENTS[3]}\n-----END SIGMA SEGMENT-----`, onRead: () => markFound(3) },
-    '/root/dave_diary.txt': { root: true, content: () => `Day 4012. ${PET} knocked the coffee onto the server again. I've started to believe she does it on purpose.` },
+    '/root/diary.txt': { root: true, content: () => `Day 4012. ${cap(CONFIG.PET)} won't stop staring at the door. She does that before the knocking starts.` },
 };
 
-const term = { cwd: '/home/operator', history: [], hIndex: 0, pendingSudo: null, sudoUntil: 0 };
+const term = { cwd: '/home/operator', history: [], hIndex: 0, pendingSudo: null, sudoUntil: 0, busy: false };
 
 function termPrint(text, cls = '') {
     const div = document.createElement('div');
@@ -1014,8 +1270,17 @@ function termPrint(text, cls = '') {
     div.innerHTML = text;
     els.term.output.appendChild(div);
     els.term.root.scrollTop = els.term.root.scrollHeight;
+    return div;
 }
 const termText = (t, cls) => termPrint(escapeHtml(t), cls);
+function termSlow(lines, gap = 250, done) {
+    term.busy = true;
+    lines.forEach(([t, cls], i) => setTimeout(() => {
+        if (State.phase !== 'playing') return;
+        termText(t, cls);
+        if (i === lines.length - 1) { term.busy = false; if (done) done(); }
+    }, gap * (i + 1)));
+}
 
 function termBoot() {
     els.term.output.innerHTML = '';
@@ -1046,20 +1311,36 @@ function resolvePath(p) {
 const listDir = (dir) => Object.keys(FS).filter(k => k !== dir && k.startsWith(dir === '/' ? '/' : dir + '/') && !k.slice(dir === '/' ? 1 : dir.length + 1).includes('/'));
 const baseName = (p) => p.split('/').pop();
 
+const MAN = {
+    netscan: 'netscan: probe the hidden network for live onion services, including ones the Index does not list.',
+    curl: 'curl <address>: fetch a page\'s raw source (HTML, comments and all) without rendering it.',
+    ping: 'ping <address>: check whether a hidden service is reachable.',
+    radio: 'radio <freq>: tune the shortwave receiver to a frequency in kHz and listen.',
+    decrypt: `decrypt <key>: decrypt the master key (${KEY_LEN} hex chars, segments 01→06 joined). Expect resistance.`,
+    sudo: 'sudo <cmd>: run a command as root. Needs the root password.',
+    rev: 'rev <text>: reverse text.',
+    lights: 'lights: toggle your room lights (same as pressing L).',
+    hint: 'hint: ask the Curator for a hint. Costs 20 minutes of night.',
+    open: 'open <address>: open an address in the browser.',
+};
+
 const COMMANDS = {
-    help: () => termPrint(`<span class="accent">Available commands:</span>
-  <b>ls</b> [dir]        list files (use <b>ls -a</b> for hidden)
-  <b>cd</b> &lt;dir&gt;        change directory
-  <b>cat</b> &lt;file&gt;      print a file
-  <b>pwd</b>             where am I
-  <b>sudo</b> &lt;cmd&gt;      run as root (needs password)
-  <b>rev</b> &lt;text&gt;      reverse text
-  <b>echo</b> &lt;text&gt;     print text
-  <b>whoami</b>, <b>date</b>, <b>clear</b>, <b>trace</b>, <b>neofetch</b>
-  <b>hint</b>            get a hint (+8% trace)
-  <b>exit</b>            close terminal`),
+    help: () => termPrint(`<span class="accent">network</span>
+  <b>netscan</b>            scan for hidden services
+  <b>ping</b> &lt;addr&gt;        is it up?
+  <b>curl</b> &lt;addr&gt;        dump raw page source
+  <b>open</b> &lt;addr&gt;        open in browser
+  <b>radio</b> &lt;freq&gt;       shortwave receiver (kHz)
+<span class="accent">crypto</span>
+  <b>decrypt</b> &lt;key&gt;      decrypt the master key
+  <b>rev</b> &lt;text&gt;         reverse text
+<span class="accent">system</span>
+  <b>ls</b> [-a] [dir]  <b>cd</b>  <b>cat</b>  <b>pwd</b>  <b>sudo</b>  <b>whoami</b>  <b>clear</b>  <b>history</b>
+  <b>time</b>  <b>lights</b>  <b>status</b>  <b>neofetch</b>  <b>man</b> &lt;cmd&gt;
+  <b>hint</b>               ask for help (-20 min)`),
+    man: (args) => termText(MAN[args[0]] || (args[0] ? `No manual entry for ${args[0]}` : 'What manual page do you want?'), MAN[args[0]] ? '' : 'err'),
     ls: (args) => {
-        const all = args.includes('-a');
+        const all = args.some(a => a.startsWith('-') && a.includes('a'));
         const target = resolvePath(args.find(a => !a.startsWith('-')));
         if (!FS[target]) return termText(`ls: cannot access '${target}': No such file or directory`, 'err');
         if (!FS[target].dir) return termText(baseName(target));
@@ -1086,10 +1367,70 @@ const COMMANDS = {
     rev: (args) => termText(reverse(args.join(' '))),
     echo: (args) => termText(args.join(' ')),
     whoami: (args, asRoot) => termText(asRoot ? 'root' : 'operator'),
-    date: () => termText(new Date().toString()),
+    date: () => termText(`${fmtNight()}. ${NIGHT_END - State.gameMinutes} minutes until dawn.`),
+    time: () => COMMANDS.date(),
     clear: () => { els.term.output.innerHTML = ''; },
+    history: () => termText(term.history.map((h, i) => `${String(i + 1).padStart(4)}  ${h}`).join('\n') || '(empty)'),
     exit: () => minimizeWindow('terminal'),
-    trace: () => termPrint(`Trace level: <span class="${State.trace >= 75 ? 'err' : State.trace >= 45 ? 'warn' : 'accent'}">${Math.floor(State.trace)}%</span> · Segments: ${State.found.map((f, i) => f ? `0${i + 1}✓` : `0${i + 1}·`).join(' ')}`),
+    lights: () => setLights(!State.lightsOff),
+    status: () => termPrint(`time: <b>${fmtNight()}</b> · segments: ${State.found.map((f, i) => f ? `<span class="accent">0${i + 1}✓</span>` : `0${i + 1}·`).join(' ')} · visits survived: ${State.stats.visitorsSurvived}`),
+    open: (args) => {
+        if (!args[0]) return termText('usage: open <address>', 'err');
+        focusWindow('browser'); loadPage(args[0]);
+    },
+    ping: (args) => {
+        if (!args[0]) return termText('usage: ping <address>', 'err');
+        const url = normalizeUrl(args[0]);
+        const up = !!Pages[url];
+        const lines = [[`PING ${shortUrl(url)} via 3 relays`, 'dim']];
+        for (let i = 0; i < 3; i++) lines.push(up ? [`reply from ${shortUrl(url).slice(0, 10)}…: seq=${i} time=${400 + rand(900)}ms`] : [`request timeout for seq ${i}`, 'err']);
+        lines.push(up ? ['--- service is UP ---', 'accent'] : ['--- 100% packet loss: service is DOWN ---', 'err']);
+        termSlow(lines, 350);
+    },
+    netscan: () => {
+        const listed = [SITES.dollhouse, SITES.lastseen, SITES.tenants, SITES.signals, SITES.honeypot];
+        const lines = [['Σ netscan 0.9: probing hidden service directory...', 'dim'], ['[##########] 4096 descriptors sampled', 'dim']];
+        listed.forEach(u => lines.push([`  UP        ${shortUrl(u)}   (listed)`]));
+        SITES.dead.forEach(u => lines.push([`  DOWN      ${shortUrl(u)}   (listed)`, 'dim']));
+        lines.push([`  UP        ${shortUrl(SITES.mirror)}   <UNLISTED>  "mirror"`, 'warn']);
+        lines.push([`  FILTERED  ${onion()}   (refuses probes)`, 'dim']);
+        lines.push(['scan complete. 1 unlisted service found.', 'accent']);
+        termSlow(lines, 220, () => unlock('deep_diver'));
+    },
+    curl: (args) => {
+        if (!args[0]) return termText('usage: curl <address>', 'err');
+        const url = normalizeUrl(args[0]);
+        const page = Pages[url];
+        if (!page) { termSlow([[`curl: (97) Can't reach hidden service ${shortUrl(url)}`, 'err']], 600); return; }
+        const src = page(true).split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim()).join('\n');
+        termSlow([[`HTTP/1.1 200 OK  (${src.length} bytes)`, 'dim']], 500, () => {
+            const el = termText(src, 'src');
+            el.innerHTML = el.innerHTML.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="warn">$1</span>');
+            els.term.root.scrollTop = els.term.root.scrollHeight;
+            if (url === SITES.mirror) markFound(5);
+        });
+    },
+    radio: (args) => {
+        const f = (args[0] || '').replace(/khz/i, '');
+        if (!f) return termText('usage: radio <freq in kHz>', 'err');
+        Sounds.static(1500);
+        if (f === CONFIG.FREQ && isOddHour()) {
+            const seg = CONFIG.SEGMENTS[4];
+            const lines = [[`tuning ${f} kHz...`, 'dim'], ['...kssshhh...', 'dim'], ['"ΣIGMA-6. ΣIGMA-6. ΣIGMA-6."', 'warn'], ['"message begins."', 'warn']];
+            seg.split('').forEach(ch => lines.push([`"${NATO[ch]}."`, 'warn']));
+            lines.push(['"message ends. we are listening too."', 'warn'], ['...kssshhh...', 'dim']);
+            termSlow(lines, 700, () => { markFound(4); unlock('radio'); });
+        } else if (f === CONFIG.FREQ) {
+            termSlow([[`tuning ${f} kHz...`, 'dim'], ['...static. nothing on this frequency right now.', 'dim']], 600);
+        } else if (f === CONFIG.DECOY_FREQS[0]) {
+            termSlow([[`tuning ${f} kHz...`, 'dim'], ['a music box. then: "ninety-nine. ninety-eight. ninety-seven..."', 'warn']], 700);
+        } else if (f === CONFIG.DECOY_FREQS[1]) {
+            termSlow([[`tuning ${f} kHz...`, 'dim'], ['slow breathing.', 'warn'], ['"...operator..."', 'err']], 900);
+        } else {
+            termSlow([[`tuning ${f} kHz...`, 'dim'], ['...kssshhhhhhhh...', 'dim']], 600);
+        }
+    },
+    decrypt: (args) => startDecrypt(args.join('')),
     neofetch: () => {
         unlock('neofetch');
         const up = fmtTime((Date.now() - State.startTime) / 1000);
@@ -1098,34 +1439,35 @@ const COMMANDS = {
 <span class="accent">   \\ \\   </span>   OS: Sigma OS v4.0.4-RECOVERY
 <span class="accent">    > >  </span>   Kernel: 6.6.6-grindset
 <span class="accent">   / /   </span>   Uptime: ${up}
-<span class="accent">  |_____|</span>   Shell: sigsh 1.0
+<span class="accent">  |_____|</span>   Location: apt 4C, 3rd floor
+             Local time: ${fmtNight()}
              Difficulty: ${DIFFICULTY[State.difficulty].label}
-             Trace: ${Math.floor(State.trace)}%
-             Mood: unbothered`);
+             Mood: being watched`);
     },
-    doom: () => { unlock('doom'); termText('Loading DOOM.WAD... ERROR: Ticket #666 was REJECTED. Ask IT.', 'err'); },
+    doom: () => { unlock('doom'); termText('Loading DOOM.WAD... it\'s already here. it\'s in the hallway.', 'err'); },
     hack: () => termText("You're already hacking. This is the hacking.", 'dim'),
     sigma: () => termText('Σ  rise and grind, operator. Σ', 'accent'),
-    hello: () => termText('hi :)'),
+    hello: () => termText('...hello?', 'dim'),
     rm: (args) => {
         if (args.includes('-rf') || args.includes('-fr')) {
             unlock('rmrf');
-            termText('rm: refusing to delete the universe. This incident will be reported.', 'err');
-            addTrace(3);
+            termText('rm: refusing to delete the universe. Something laughs in the walls.', 'err');
         } else termText('rm: permission denied. Nothing here is yours.', 'err');
     },
     hint: () => {
         const hints = [
-            [0, 'SEG-01: The Projects page. Deprecated project. Expand everything.'],
-            [1, 'SEG-02: Sys Admin → Legacy Recovery. Black bars hide nothing from a mouse drag (select the text).'],
-            [2, 'SEG-03: Check Mail from J. Doe. It\'s backwards — try: rev <text>'],
-            [3, 'SEG-04: `sudo cat /root/segment04.key`. Password: Dave\'s cat\'s name (HR Portal), lowercase.'],
+            [0, 'SEG-01: Dollhouse Archive (on the Index). The stairs lead to the attic. Open every box.'],
+            [1, 'SEG-02: Last Seen → pass the captcha → case #0451. The black bar is just paint: drag-select it. (Or curl the page.)'],
+            [2, 'SEG-03: Mail from J. Doe is backwards. Try: rev <text>'],
+            [3, 'SEG-04: sudo cat /root/segment04.key. The password is d4ve\'s cat\'s name (Tenants Board), lowercase.'],
+            [4, 'SEG-05: Lost Signals lists ΣIGMA-6\'s frequency. On an odd hour run: radio <freq>. Then use ~/nato.txt to turn the words into hex.'],
+            [5, 'SEG-06: run netscan, find the UNLISTED service, then curl it and read the HTML comments.'],
         ];
         const next = hints.find(([i]) => !State.found[i]);
         State.hintsUsed++;
-        addTrace(8);
         if (next) termPrint(`<span class="warn">HINT:</span> ${escapeHtml(next[1])}`);
-        else termPrint('<span class="warn">HINT:</span> You have all segments. Paste SEG-01..04 together (no spaces) into the Intranet Decoder, then put the code into Verify 🔒.');
+        else termPrint(`<span class="warn">HINT:</span> Join SEG-01..06 (no spaces, ${KEY_LEN} chars) and run decrypt &lt;key&gt;. Then give the code to Verify 🔒.`);
+        loseTime(20, 'Hint');
     },
     sudo: (args) => {
         if (!args.length) return termText('usage: sudo <command>', 'err');
@@ -1138,15 +1480,18 @@ const COMMANDS = {
 COMMANDS.dir = COMMANDS.ls;
 COMMANDS.cls = COMMANDS.clear;
 COMMANDS.type = COMMANDS.cat;
+COMMANDS.wget = COMMANDS.curl;
+COMMANDS.nmap = COMMANDS.netscan;
 
 function runCommand(parts, asRoot = false) {
     const [cmd, ...args] = parts;
-    const fn = COMMANDS[cmd];
+    const fn = COMMANDS[cmd.toLowerCase()];
     if (!fn) return termText(`sigsh: command not found: ${cmd}`, 'err');
     fn(args, asRoot);
 }
 
 els.term.input.addEventListener('keydown', (e) => {
+    if (State.lightsOff) return;
     Sounds.key();
     const input = els.term.input;
     if (e.key === 'Enter') {
@@ -1164,7 +1509,6 @@ els.term.input.addEventListener('keydown', (e) => {
             } else {
                 term.sudoTries++;
                 termText('Sorry, try again.', 'err');
-                addTrace(2);
                 if (term.sudoTries >= 3) {
                     termText('sudo: 3 incorrect password attempts', 'err');
                     term.pendingSudo = null;
@@ -1178,7 +1522,8 @@ els.term.input.addEventListener('keydown', (e) => {
         if (parts.length) {
             term.history.push(raw);
             term.hIndex = term.history.length;
-            runCommand(parts);
+            if (term.busy && !['clear', 'lights', 'status', 'time', 'date'].includes(parts[0])) termText('(busy: wait for the current command to finish)', 'dim');
+            else runCommand(parts);
         }
         updatePrompt();
     } else if (e.key === 'ArrowUp' && !term.pendingSudo) {
@@ -1194,7 +1539,10 @@ els.term.input.addEventListener('keydown', (e) => {
         const last = parts[parts.length - 1];
         let candidates;
         if (parts.length === 1) candidates = Object.keys(COMMANDS).filter(c => c.startsWith(last));
-        else {
+        else if (['curl', 'ping', 'open', 'wget'].includes(parts[0])) {
+            const known = [SITES.dollhouse, SITES.lastseen, SITES.tenants, SITES.signals, ...SITES.dead].map(shortUrl);
+            candidates = known.filter(u => u.startsWith(last.replace(/^https?:\/\//, '')));
+        } else {
             const slash = last.lastIndexOf('/');
             const dirPart = slash >= 0 ? last.slice(0, slash + 1) : '';
             const dir = resolvePath(dirPart || '.');
@@ -1209,6 +1557,70 @@ els.term.input.addEventListener('keydown', (e) => {
     }
 });
 els.term.root.addEventListener('mouseup', () => { if (!String(window.getSelection())) els.term.input.focus(); });
+
+// ============================================================
+// DECRYPT (terminal)
+// ============================================================
+function startDecrypt(raw) {
+    const input = raw.trim().toLowerCase().replace(/\s/g, '');
+    if (State.decrypt) return termText('decrypt: already running', 'err');
+    if (!input) return termText(`usage: decrypt <key>   (${KEY_LEN} hex characters)`, 'err');
+    if (input.length !== KEY_LEN || !/^[0-9a-f]+$/.test(input)) {
+        Sounds.error();
+        return termText(`decrypt: key must be exactly ${KEY_LEN} hex characters (0-9, a-f). got ${input.length}.`, 'err');
+    }
+    const d = State.decrypt = { input, progress: 0, triggered: new Set(), line: null };
+    termText('decrypt: connecting to keystore...', 'dim');
+    d.line = termPrint('', 'accent');
+    runDecrypt();
+}
+
+function runDecrypt() {
+    const d = State.decrypt;
+    const iv = setInterval(() => {
+        if (State.phase !== 'playing') { clearInterval(iv); return; }
+        if (State.lightsOff || State.minigameActive) return; // paused
+        d.progress = Math.min(100, d.progress + 2.5);
+        const bars = Math.round(d.progress / 5);
+        d.line.innerText = `[${'#'.repeat(bars)}${'.'.repeat(20 - bars)}] ${Math.floor(d.progress)}%  block 0x${hex(4)}`;
+
+        const checkpoints = State.difficulty === 'sigma' ? [40, 75] : [40];
+        for (const cp of checkpoints) {
+            if (d.progress >= cp && !d.triggered.has(cp)) {
+                d.triggered.add(cp);
+                if (!State.hasBeenHacked || Math.random() < 0.35) {
+                    clearInterval(iv);
+                    termText('!! COUNTERMEASURE DETECTED !!', 'err');
+                    triggerMinigame(
+                        () => { termText('countermeasure neutralized. resuming.', 'dim'); d.line = termPrint(d.line.innerText, 'accent'); runDecrypt(); },
+                        () => { termText('decrypt: ABORTED. firewall breached.', 'err'); State.decrypt = null; }
+                    );
+                    return;
+                }
+            }
+        }
+
+        if (d.progress >= 100) {
+            clearInterval(iv);
+            State.decrypt = null;
+            const result = CONFIG.SEGMENTS.map((seg, i) => d.input.substring(i * SEG_LEN, (i + 1) * SEG_LEN) === seg);
+            termPrint(result.map((ok, i) => `<span class="${ok ? 'accent' : 'err'}">SEG-0${i + 1} ${ok ? '✓' : '✗'}</span>`).join('  '));
+            if (d.input === CONFIG.FULL_HASH) {
+                termPrint(`decrypt: SUCCESS. protocol code: <span class="decoded-code">${CONFIG.DECODED_CODE}</span>`);
+                termText('enter this code in System Verify (🔒).', 'dim');
+                Sounds.success();
+                toast(`Decrypted! Code: <b>${CONFIG.DECODED_CODE}</b>. Now open <b>Verify</b> 🔒`, 'success', 8000);
+            } else {
+                State.stats.wrongDecodes++;
+                termText(`decrypt: HASH MISMATCH. ${result.filter(Boolean).length}/${KEY_COUNT} segments valid.`, 'err');
+                Sounds.error();
+                const w = $('#window-terminal');
+                w.classList.add('shake'); setTimeout(() => w.classList.remove('shake'), 500);
+                loseTime(15, 'Failed decrypt');
+            }
+        }
+    }, 150);
+}
 
 // ============================================================
 // NOTES
@@ -1246,7 +1658,7 @@ const verifyAttempt = () => {
         w.classList.add('shake');
         setTimeout(() => w.classList.remove('shake'), 500);
         Sounds.error();
-        addTrace(4);
+        loseTime(10, 'Wrong code');
     }
 };
 els.verify.btn.onclick = verifyAttempt;
@@ -1255,7 +1667,6 @@ els.verify.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ver
 function stopTimers() {
     State.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
     State.timers = [];
-    clearInterval(decodeInterval);
 }
 
 function computeScore(elapsed) {
@@ -1264,24 +1675,27 @@ function computeScore(elapsed) {
     const parts = [
         ['Restoration', 5000],
         ['Difficulty bonus', diff.bonus],
-        ['Speed bonus', Math.max(0, Math.round(6000 - elapsed * 12))],
-        ['Stealth bonus', Math.round((100 - State.trace) * 30)],
+        ['Speed bonus', Math.max(0, Math.round(6000 - elapsed * 8))],
+        ['Night remaining', Math.round((NIGHT_END - State.gameMinutes) * 7)],
+        ['Visits survived', s.visitorsSurvived * 600],
         ['Firewall points', Math.round(s.defensePoints / 2)],
         ['Hints used', -State.hintsUsed * 600],
         ['Bad attempts', -(s.wrongDecodes + s.wrongVerifies) * 250],
     ];
     const total = Math.max(0, parts.reduce((a, [, v]) => a + v, 0));
-    const rank = total >= 15500 ? 'Σ' : total >= 12500 ? 'S' : total >= 9500 ? 'A' : total >= 7000 ? 'B' : total >= 5000 ? 'C' : 'D';
+    const rank = total >= 17000 ? 'Σ' : total >= 13500 ? 'S' : total >= 10000 ? 'A' : total >= 7500 ? 'B' : total >= 5000 ? 'C' : 'D';
     return { parts, total, rank };
 }
 
 function winGame() {
     State.phase = 'won';
+    clearVisitor();
     stopTimers();
+    stopAmbient();
     const elapsed = (Date.now() - State.startTime) / 1000;
-    if (elapsed < 240) unlock('speedrun');
-    if (State.trace < 30) unlock('ghost');
-    if (State.trace >= 85) unlock('clutch');
+    if (elapsed < 360) unlock('speedrun');
+    if (State.stats.breached === 0) unlock('untouchable');
+    if (State.gameMinutes >= 29 * 60) unlock('dawn');
     if (State.hintsUsed === 0) unlock('bigbrain');
     if (State.difficulty === 'sigma') unlock('grindset');
     const { parts, total, rank } = computeScore(elapsed);
@@ -1295,8 +1709,9 @@ function winGame() {
     $('#win-rank').innerText = rank;
     $('#win-rank').className = 'rank-badge r-' + (rank === 'Σ' ? 'sigma' : rank);
     $('#win-stats').innerHTML = `
-        <div class="stat-row"><span>Time</span><b>${fmtTime(elapsed)}</b></div>
-        <div class="stat-row"><span>Final trace</span><b>${Math.floor(State.trace)}%</b></div>
+        <div class="stat-row"><span>Real time</span><b>${fmtTime(elapsed)}</b></div>
+        <div class="stat-row"><span>Finished at</span><b>${fmtNight()}</b></div>
+        <div class="stat-row"><span>Visits survived</span><b>${State.stats.visitorsSurvived}</b></div>
         <div class="stat-row"><span>Nodes deflected / missed</span><b>${State.stats.hits} / ${State.stats.misses + State.stats.friendlyHits}</b></div>
         <div class="stat-row"><span>Best combo</span><b>x${State.stats.maxCombo}</b></div>
         <hr>
@@ -1311,21 +1726,32 @@ function winGame() {
     confetti();
 }
 
-function gameOver() {
-    State.phase = 'over';
+function gameOver(reason) {
+    if (State.phase === 'playing') State.phase = 'over';
+    clearVisitor();
     stopTimers();
-    // Tear down any running minigame
+    stopAmbient();
     els.minigame.overlay.classList.add('hidden');
     els.minigame.grid.innerHTML = '';
     State.minigameActive = false;
+    els.lights.classList.add('hidden');
     const elapsed = (Date.now() - State.startTime) / 1000;
+    const texts = {
+        visitor: ['IT FOUND YOU', 'You should have stayed still.'],
+        dawn: ['DAWN', 'The circuit collapsed at 6:00 AM. The key is lost forever.'],
+    };
+    const [title, sub] = texts[reason] || texts.visitor;
+    const h1 = $('#gameover-overlay h1');
+    h1.innerText = title; h1.dataset.text = title;
+    $('#gameover-overlay p').innerText = sub;
     $('#lose-stats').innerHTML = `
-        <div class="stat-row"><span>Survived</span><b>${fmtTime(elapsed)}</b></div>
-        <div class="stat-row"><span>Segments found</span><b>${State.found.filter(Boolean).length} / 4</b></div>
-        <div class="stat-row"><span>Intrusions repelled</span><b>${State.stats.defended}</b></div>
+        <div class="stat-row"><span>Survived until</span><b>${fmtNight()}</b></div>
+        <div class="stat-row"><span>Real time</span><b>${fmtTime(elapsed)}</b></div>
+        <div class="stat-row"><span>Segments found</span><b>${State.found.filter(Boolean).length} / ${KEY_COUNT}</b></div>
+        <div class="stat-row"><span>Visits survived</span><b>${State.stats.visitorsSurvived}</b></div>
         <div class="stat-row"><span>Difficulty</span><b>${DIFFICULTY[State.difficulty].label}</b></div>`;
     $('#gameover-overlay').classList.remove('hidden');
-    Sounds.lose();
+    if (reason === 'dawn') Sounds.lose();
 }
 
 $$('.restart-btn').forEach(b => b.onclick = () => location.reload());

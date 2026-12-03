@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sigma OS // Restore Session</title>
+    <title>Sigma OS // Until Dawn</title>
     <link rel="stylesheet" href="style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -32,19 +32,19 @@
     <div id="title-screen" class="hidden">
         <div class="title-inner">
             <div class="title-logo glitch" data-text="Σ SIGMA OS">Σ SIGMA OS</div>
-            <div class="title-sub">RESTORE SESSION // the system is shattered. you are its last operator.</div>
+            <div class="title-sub">apartment 4C. 10:00 PM. the key is in pieces, somewhere on the dark net.<br>find it before dawn. and if you hear footsteps, turn off the lights.</div>
             <div class="difficulty-pick">
                 <button class="diff-btn" data-diff="casual">
                     <span class="diff-name">CASUAL</span>
-                    <span class="diff-desc">No passive trace. Slow firewall. Just vibes.</span>
+                    <span class="diff-desc">Long night. Slow visitor. Forgiving firewall.</span>
                 </button>
                 <button class="diff-btn selected" data-diff="normal">
                     <span class="diff-name">NORMAL</span>
-                    <span class="diff-desc">The trace is coming. Don't dawdle.</span>
+                    <span class="diff-desc">It knows which floor you're on.</span>
                 </button>
                 <button class="diff-btn" data-diff="sigma">
                     <span class="diff-name">Σ SIGMA</span>
-                    <span class="diff-desc">Fast trace. Brutal firewall. Grindset only.</span>
+                    <span class="diff-desc">Short night. It's already in the building.</span>
                 </button>
             </div>
             <button id="start-btn" class="primary-btn big">JACK IN</button>
@@ -71,17 +71,18 @@
                     <span class="seg" data-seg="2">02</span>
                     <span class="seg" data-seg="3">03</span>
                     <span class="seg" data-seg="4">04</span>
+                    <span class="seg" data-seg="5">05</span>
+                    <span class="seg" data-seg="6">06</span>
                 </div>
-                <div class="trace-meter" title="If the trace hits 100%, you're caught.">
-                    <span class="trace-label">TRACE</span>
-                    <div class="trace-bar"><div class="trace-fill" id="trace-fill"></div></div>
-                    <span id="trace-pct">0%</span>
+                <div class="night-clock" title="The circuit collapses at 6:00 AM">
+                    <span class="seg-label">NIGHT</span>
+                    <span id="clock">10:00 PM</span>
                 </div>
+                <button id="lights-toggle" class="lights-btn" title="Room lights (L)">💡 LIGHTS</button>
             </div>
             <div class="system-tray">
-                <span id="run-timer" title="Session time">00:00</span>
+                <span id="run-timer" title="Real time">00:00</span>
                 <button id="mute-toggle" class="icon-btn" aria-label="Toggle Mute">🔊</button>
-                <span id="clock">00:00</span>
             </div>
         </div>
 
@@ -93,8 +94,8 @@
                     <span class="label">How to Play.pdf</span>
                 </div>
                 <div class="desktop-icon" data-target="browser">
-                    <span class="icon">🌐</span>
-                    <span class="label">Intranet</span>
+                    <span class="icon">🧅</span>
+                    <span class="label">Onyx Browser</span>
                 </div>
                 <div class="desktop-icon" data-target="mail">
                     <span class="icon">✉️</span>
@@ -109,7 +110,7 @@
             <!-- BROWSER -->
             <div id="window-browser" class="window minimized" data-app="browser">
                 <div class="title-bar">
-                    <div class="window-title">NetScape Navigator (Local)</div>
+                    <div class="window-title">Onyx Browser · circuit secured</div>
                     <div class="window-controls">
                         <button class="win-btn min">–</button>
                         <button class="win-btn close">×</button>
@@ -121,19 +122,14 @@
                             <button class="nav-btn" id="nav-back" disabled>←</button>
                             <button class="nav-btn" id="nav-fwd" disabled>→</button>
                             <button class="nav-btn" id="nav-reload">↻</button>
-                            <input type="text" class="url-bar" value="local://home" readonly>
+                            <span class="url-lock">🧅</span>
+                            <input type="text" class="url-bar" value="local://index" spellcheck="false" autocomplete="off">
+                            <button class="nav-btn" id="nav-star" title="Bookmark">☆</button>
                         </div>
                     </div>
                     <div class="browser-body">
                         <aside class="sidebar">
-                            <ul class="bookmarks">
-                                <li data-url="local://home" class="active">Home</li>
-                                <li data-url="local://hr-portal">HR Portal</li>
-                                <li data-url="local://project-alpha">Projects</li>
-                                <li data-url="local://sys-admin">Sys Admin</li>
-                                <li data-url="local://hash-tool">Decoder</li>
-                                <li data-url="local://legacy-docs">Archive</li>
-                            </ul>
+                            <ul class="bookmarks"></ul>
                         </aside>
                         <main id="browser-viewport"></main>
                     </div>
@@ -228,36 +224,40 @@
                         <div class="pdf-page">
                             <h1>SIGMA OS - OPERATOR MANUAL</h1>
                             <hr>
-                            <h2>1. INTRODUCTION</h2>
-                            <p>Welcome, Operator. The master security key (32 hex characters) has been split into
-                                <strong>four 8-character segments</strong> and scattered across the system. Find them,
-                                put them in order, decode, and verify — before the intruders trace you.</p>
+                            <h2>1. THE JOB</h2>
+                            <p>It's 10:00 PM. The master key for this machine (36 hex characters) was cut into
+                                <strong>six 6-character segments</strong> and hidden across the dark net, your inbox and
+                                this computer. Find all six, join them in order, run <code>decrypt &lt;key&gt;</code> in
+                                the terminal, then enter the code in <strong>Verify 🔒</strong>.</p>
+                            <p>The circuit collapses at <strong>6:00 AM</strong>. If you're not done by dawn, you lose.
+                                Hints and wrong answers burn time.</p>
 
                             <h2>2. TOOLS</h2>
                             <ul>
-                                <li><strong>Intranet:</strong> The company's local web pages. Look closely.</li>
-                                <li><strong>Mail:</strong> Your inbox. Coworkers say things they shouldn't.</li>
-                                <li><strong>Terminal:</strong> A real(ish) shell. Type <code>help</code>.</li>
-                                <li><strong>Notes:</strong> Scratchpad to assemble segments.</li>
-                                <li><strong>Decoder:</strong> (Intranet) Paste the full 32-char key to decrypt the
-                                    protocol code.</li>
-                                <li><strong>Verify:</strong> Enter the protocol code to win.</li>
+                                <li><strong>Onyx Browser:</strong> Type <code>.onyx</code> addresses or start from The
+                                    Index. Connections are slow and sometimes fail. Some sites are bot-protected, some are
+                                    only online at certain hours, and some aren't listed anywhere.</li>
+                                <li><strong>Terminal:</strong> Your most important tool. <code>netscan</code>,
+                                    <code>curl</code>, <code>ping</code>, <code>radio</code>, <code>sudo</code>,
+                                    <code>decrypt</code>... type <code>help</code> and <code>man &lt;cmd&gt;</code>.</li>
+                                <li><strong>Mail:</strong> People say things they shouldn't.</li>
+                                <li><strong>Notes:</strong> Write segments down here.</li>
                             </ul>
 
-                            <h2>3. TRACE</h2>
-                            <p>The <strong>TRACE</strong> meter at the top creeps up over time. Wrong decode attempts,
-                                hints and failed defenses push it up faster. Beating the firewall pushes it down. At
-                                100% the session is terminated.</p>
+                            <h2>3. THE VISITOR</h2>
+                            <p>Something walks the halls of this building at night. When you hear
+                                <strong>footsteps</strong>, turn your lights off immediately (<strong>L</strong> or the
+                                💡 button). When it knocks, <strong>do not move the mouse or touch the keyboard</strong>
+                                until it leaves. If it thinks someone is home, it comes in.</p>
 
-                            <h2>4. FIREWALL DEFENSE</h2>
-                            <p>Intrusions happen. Click the <strong style="color:#da3633">RED</strong> hostile nodes
-                                before they collapse. <strong>Do NOT</strong> click the <strong
-                                    style="color:#2f81f7">BLUE</strong> friendly packets. You have 3 shields. Chain hits
-                                for combo multipliers.</p>
+                            <h2>4. FIREWALL</h2>
+                            <p>Hackers will hit your machine. Click the <strong style="color:#da3633">RED</strong>
+                                nodes, never the <strong style="color:#2f81f7">BLUE</strong> ones. You have 3 shields. If
+                                you lose, they learn your address, and the Visitor comes for you soon after.</p>
 
                             <h2>5. SCORING</h2>
-                            <p>Faster runs, lower trace, fewer hints and clean defenses score higher. Reach rank
-                                <strong>Σ</strong> to prove you are truly sigma.</p>
+                            <p>Finish fast, with night to spare, few hints and clean defenses. Surviving visits earns
+                                points. Reach rank <strong>Σ</strong> to prove you are truly sigma.</p>
                         </div>
                     </div>
                 </div>
@@ -266,7 +266,7 @@
             <!-- START MENU -->
             <div id="start-menu" class="hidden">
                 <div class="start-head">∑ Sigma OS</div>
-                <button data-open="browser">🌐 Intranet</button>
+                <button data-open="browser">🧅 Onyx Browser</button>
                 <button data-open="mail">✉️ Mail</button>
                 <button data-open="terminal">🖥️ Terminal</button>
                 <button data-open="notes">📝 Notes</button>
@@ -283,7 +283,7 @@
                 <div class="logo">∑</div>
             </button>
             <div class="task-apps">
-                <button class="app-icon" data-target="browser" title="Intranet">🌐</button>
+                <button class="app-icon" data-target="browser" title="Onyx Browser">🧅</button>
                 <button class="app-icon" data-target="mail" title="Mail">✉️<span class="badge hidden"
                         id="mail-badge">0</span></button>
                 <button class="app-icon" data-target="terminal" title="Terminal">🖥️</button>
@@ -311,11 +311,19 @@
         <div id="defense-grid"></div>
     </div>
 
+    <!-- LIGHTS OFF -->
+    <div id="lights-overlay" class="hidden">
+        <div id="lights-msg"></div>
+    </div>
+
+    <!-- JUMPSCARE -->
+    <div id="jumpscare" class="hidden"><canvas id="jumpscare-canvas"></canvas></div>
+
     <!-- WIN OVERLAY -->
     <div id="win-overlay" class="hidden">
         <div class="end-modal win-modal">
             <h1>ACCESS GRANTED</h1>
-            <p>System Integrity Restored.</p>
+            <p>The key is whole. Sunlight is coming.</p>
             <div class="rank-badge" id="win-rank">S</div>
             <div class="end-stats" id="win-stats"></div>
             <div class="end-ach" id="win-ach"></div>
