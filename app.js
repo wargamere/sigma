@@ -230,12 +230,18 @@ function startAmbient() {
         const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
         const rg = audioCtx.createGain(); rg.gain.value = 0.25;
         src.connect(rg); rg.connect(master); src.start();
-        ambient = { drone, lfo, src };
+        // Dissonant second drone that fades in as dread rises
+        const drone2 = audioCtx.createOscillator();
+        drone2.type = 'sawtooth'; drone2.frequency.value = 45.7;
+        const g2 = audioCtx.createGain(); g2.gain.value = 0;
+        drone2.connect(lp); lp.connect(g2); g2.connect(master);
+        drone2.start();
+        ambient = { drone, lfo, src, drone2, g2, lp };
     } catch (e) { }
 }
 function stopAmbient() {
     if (!ambient) return;
-    try { ambient.drone.stop(); ambient.lfo.stop(); ambient.src.stop(); } catch (e) { }
+    try { ambient.drone.stop(); ambient.lfo.stop(); ambient.src.stop(); ambient.drone2.stop(); } catch (e) { }
     ambient = null;
 }
 const Sounds = {
@@ -256,9 +262,34 @@ const Sounds = {
     heartbeat: () => { playTone(55, 0.12, 'sine', 0, 0.35); playTone(50, 0.14, 'sine', 0.18, 0.28); },
     lightSwitch: () => { noise(0.04, { vol: 0.4, freq: 3000, type: 'highpass' }); },
     scream: () => {
-        noise(1.5, { vol: 0.9, freq: 1200, q: 0.7, type: 'bandpass' });
-        playTone(880, 1.4, 'sawtooth', 0, 0.3); playTone(932, 1.4, 'sawtooth', 0, 0.3); playTone(60, 1.4, 'square', 0, 0.3);
+        noise(1.7, { vol: 0.9, freq: 1200, q: 0.7, type: 'bandpass' });
+        noise(0.25, { vol: 1, freq: 80 });
+        if (!audioCtx) return;
+        try {
+            const t = audioCtx.currentTime;
+            const shaper = audioCtx.createWaveShaper();
+            const curve = new Float32Array(1024);
+            for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curve[i] = Math.tanh(x * 12); }
+            shaper.curve = curve;
+            const g = audioCtx.createGain();
+            g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.7);
+            shaper.connect(g); g.connect(master);
+            [[880, 1500], [932, 1700], [60, 55], [1245, 1900]].forEach(([a, b], i) => {
+                const o = audioCtx.createOscillator();
+                o.type = i === 2 ? 'square' : 'sawtooth';
+                o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + 1.6);
+                o.connect(shaper); o.start(t); o.stop(t + 1.7);
+            });
+        } catch (e) { }
     },
+    breath: () => {
+        noise(1.1, { vol: 0.22, freq: 700, q: 1.5, type: 'bandpass' });
+        noise(1.4, { delay: 1.5, vol: 0.16, freq: 500, q: 1.5, type: 'bandpass' });
+    },
+    creak: () => { if (!audioCtx) return; const t = audioCtx.currentTime; try { const o = audioCtx.createOscillator(), g = audioCtx.createGain(), f = audioCtx.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70 + rand(30), t); o.frequency.linearRampToValueAtTime(110 + rand(60), t + 1.2); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 8; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3); o.connect(f); f.connect(g); g.connect(master); o.start(t); o.stop(t + 1.4); } catch (e) { } },
+    scratch: () => { for (let i = 0; i < 5; i++) noise(0.18, { delay: i * 0.26 + Math.random() * 0.08, vol: 0.09, freq: 2400, q: 3, type: 'bandpass' }); },
+    slam: () => { noise(0.6, { vol: 0.5, freq: 140 }); playTone(48, 0.5, 'sine', 0, 0.3); },
+    sting: () => { playTone(1760, 0.9, 'sine', 0, 0.05); playTone(1867, 0.9, 'sine', 0, 0.05); noise(0.5, { vol: 0.25, freq: 3000, type: 'highpass' }); },
     static: (ms) => noise(ms / 1000, { vol: 0.12, freq: 2500, type: 'highpass' }),
 };
 const updateMuteIcon = () => { els.mute.innerText = isMuted ? '🔇' : '🔊'; };
@@ -366,6 +397,7 @@ $('#start-btn').onclick = () => {
 function startRun() {
     State.phase = 'playing';
     State.startTime = Date.now();
+    document.body.classList.add('playing');
     els.desktop.classList.remove('hidden');
     $$('.window').forEach(w => {
         w.style.top = (4 + Math.random() * 12) + '%';
@@ -380,6 +412,7 @@ function startRun() {
     scheduleVisitor(diff.visitorMin + Math.random() * (diff.visitorMax - diff.visitorMin));
     deliverMail();
     scheduleEvent();
+    scheduleAmbience();
     setTimeout(() => focusWindow('pdf-viewer'), 400);
     termBoot();
     toast(`It's 10:00 PM. You have until <b>dawn</b>. Read <b>How to Play.pdf</b> first.`, 'info', 6000);
@@ -406,6 +439,8 @@ function tickNight() {
 function onHourChange() {
     const h = nightHour();
     playTone(1046, 0.4, 'sine', 0, 0.04);
+    updateAmbientDread();
+    if (h === 3) toast('🕒 3:00 AM. The building has gone very quiet.', 'danger', 4500);
     if (h === 4) toast('🌒 4:00 AM. Two hours until the circuit collapses.', 'danger', 4500);
     if (h === 5) toast('🌘 5:00 AM. One hour left.', 'danger', 4500);
     if (currentUrl() === SITES.signals && !els.browser.viewport.querySelector('.dw-loading')) renderPage(SITES.signals);
@@ -422,6 +457,12 @@ function updateClock() {
     els.clock.innerText = fmtNight();
     const left = NIGHT_END - State.gameMinutes;
     document.body.dataset.night = left <= 60 ? 'late' : left <= 120 ? 'warn' : 'ok';
+    document.body.style.setProperty('--dread', dread().toFixed(2));
+    if (State.phase === 'playing' && dread() > 0.45 && !State.visitor && Math.random() < 0.025) {
+        els.clock.innerText = '3:33 AM'; els.clock.classList.add('glitch');
+        setTimeout(() => { els.clock.classList.remove('glitch'); els.clock.innerText = fmtNight(); }, 700);
+        return;
+    }
     if (State.phase === 'playing') els.runTimer.innerText = fmtTime((Date.now() - State.startTime) / 1000);
 }
 
@@ -452,7 +493,7 @@ document.addEventListener('selectionchange', () => {
 // ============================================================
 // WINDOW MANAGER
 // ============================================================
-function focusWindow(appId) {
+function focusWindow(appId, quiet = false) {
     if (State.minigameActive) return;
     const w = document.getElementById(`window-${appId}`);
     if (!w) return;
@@ -464,7 +505,7 @@ function focusWindow(appId) {
     $$('.window').forEach(x => x.classList.remove('focused'));
     w.classList.add('focused');
     w.style.zIndex = ++State.zIndexCounter;
-    if (appId === 'terminal') setTimeout(() => els.term.input.focus(), 50);
+    if (appId === 'terminal' && !quiet) setTimeout(() => els.term.input.focus(), 50);
 }
 
 function minimizeWindow(appId) {
@@ -576,6 +617,7 @@ function noticeMovement(dist) {
 }
 
 function scheduleVisitor(sec) {
+    sec *= 1 - dread() * 0.4;
     State.timers.push(setTimeout(() => startVisitor(false), sec * 1000));
 }
 
@@ -589,7 +631,10 @@ function startVisitor(urgent) {
     toast(pick(['🚪 Footsteps in the hallway. Getting closer.', '🚪 Someone is on the stairs.', '🚪 Something is walking toward your door.']) + '<br><small>Lights off (<b>L</b>). Don\'t move.</small>', 'danger', 4000);
     const steps = Math.max(4, Math.floor(react / 650));
     for (let i = 0; i < steps; i++) v.timeouts.push(setTimeout(() => Sounds.step(i / steps), i * (react / steps)));
-    v.timeouts.push(setInterval(() => Sounds.heartbeat(), 900));
+    let beat = 950;
+    const pulse = () => { if (State.visitor !== v) return; Sounds.heartbeat(); beat = Math.max(420, beat - 45); v.timeouts.push(setTimeout(pulse, beat)); };
+    pulse();
+    els.lights.classList.add('gap-flicker');
     if (State.lightsOff) v.timeouts.push(setTimeout(beginHold, 1200));
     v.timeouts.push(setTimeout(() => { if (State.visitor === v && v.stage === 'approach') jumpscare(); }, react));
 }
@@ -602,9 +647,16 @@ function beginHold() {
     v.moved = 0;
     const diff = DIFFICULTY[State.difficulty];
     els.lightsMsg.innerHTML = '<span class="hold-text">Don\'t move.</span>';
+    els.lights.classList.remove('gap-flicker');
+    els.lights.classList.add('feet');
     Sounds.knock();
-    v.timeouts.push(setTimeout(() => { if (State.visitor === v) { els.lightsMsg.innerHTML = '<span class="hold-text">It\'s listening.</span>'; Sounds.handle(); } }, diff.still * 0.45));
-    v.timeouts.push(setTimeout(() => { if (State.visitor === v) Sounds.step(0.5); }, diff.still * 0.8));
+    const at = (f, fn) => v.timeouts.push(setTimeout(() => { if (State.visitor === v) fn(); }, diff.still * f));
+    const line = (t) => { els.lightsMsg.innerHTML = `<span class="hold-text">${t}</span>`; };
+    at(0.2, () => Sounds.breath());
+    at(0.45, () => { line(pick(['It\'s listening.', 'It\'s breathing against the door.', 'It knows someone is home.', 'The handle is turning.'])); Sounds.handle(); });
+    at(0.6, () => { Sounds.breath(); if (dread() > 0.5) whisper(pick(['i know you are in there', 'open the door', 'i can hear your heart'])); });
+    if (dread() > 0.35) at(0.7, () => { line('Don\'t. Move.'); Sounds.knock(); });
+    at(0.82, () => { els.lights.classList.remove('feet'); Sounds.step(0.5); });
     v.timeouts.push(setTimeout(() => { if (State.visitor === v) survivedVisitor(); }, diff.still));
 }
 
@@ -614,6 +666,7 @@ function clearVisitor() {
     v.timeouts.forEach(t => { clearTimeout(t); clearInterval(t); });
     State.visitor = null;
     document.body.classList.remove('visitor-near');
+    els.lights.classList.remove('feet', 'gap-flicker');
 }
 
 function survivedVisitor() {
@@ -623,6 +676,7 @@ function survivedVisitor() {
     els.lightsMsg.innerHTML = 'The footsteps fade away down the hall.<br><small>Press <b>L</b> or click to turn the lights back on.</small>';
     const diff = DIFFICULTY[State.difficulty];
     scheduleVisitor(diff.visitorMin + Math.random() * (diff.visitorMax - diff.visitorMin));
+    if (Math.random() < 0.35) State.timers.push(setTimeout(() => creepyMail(pick(AFTER_MAILS)), 9000 + rand(6000)));
 }
 
 function jumpscare() {
@@ -634,16 +688,23 @@ function jumpscare() {
     els.minigame.overlay.classList.add('hidden');
     const js = $('#jumpscare');
     js.classList.remove('hidden');
+    js.classList.remove('flash');
     const c = $('#jumpscare-canvas');
     c.width = window.innerWidth; c.height = window.innerHeight;
     const ctx = c.getContext('2d');
-    Sounds.scream();
-    const t0 = performance.now();
-    (function frame(t) {
-        drawFace(ctx, c.width, c.height, Math.max(0, (t - t0) / 1500));
-        if (t - t0 < 1500) requestAnimationFrame(frame);
-        else { js.classList.add('hidden'); gameOver('visitor'); }
-    })(t0);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (master && !isMuted) master.gain.value = 0; // a beat of total silence
+    setTimeout(() => {
+        if (master && !isMuted) master.gain.value = 1;
+        Sounds.scream();
+        const t0 = performance.now();
+        (function frame(t) {
+            drawFace(ctx, c.width, c.height, Math.max(0, (t - t0) / 1700));
+            if (t - t0 < 1700) requestAnimationFrame(frame);
+            else { js.classList.add('hidden'); gameOver('visitor'); }
+        })(t0);
+    }, 450 + rand(400));
 }
 
 function drawFace(ctx, w, h, p) {
@@ -739,25 +800,118 @@ const EVENTS = {
     whisper: () => {
         const m = CREEPY_MAILS.pop();
         if (!m) return EVENTS.phone();
-        const mail = { id: 'x' + Date.now(), delay: 1, from: m.from, addr: m.addr, subject: m.subject, body: () => m.body };
-        MAILS.push(mail);
-        mailState.delivered.unshift(mail);
-        renderMailList();
-        Sounds.mail();
-        toast(`✉️ New mail from <b>${escapeHtml(m.from)}</b>: ${escapeHtml(m.subject)}`, 'info');
+        creepyMail(m);
     },
+    // Footsteps come up the hall... and stop. Or turn back. Was it real?
+    fakeout: () => {
+        toast(pick(['🚪 Footsteps in the hallway.', '🚪 Someone is on the stairs.']), 'danger', 2500);
+        const n = 3 + rand(3);
+        for (let i = 0; i < n; i++) setTimeout(() => Sounds.step(i / 8), i * 600);
+        setTimeout(() => { Sounds.slam(); toast(pick(['A door slams somewhere below. Then nothing.', 'The footsteps stop. Right outside 4B.', 'The footsteps turn around.']), 'info', 3000); }, n * 600 + 400);
+    },
+    reflection: () => {
+        const r = $('#reflection');
+        r.style.right = (6 + rand(50)) + '%';
+        r.classList.remove('show'); void r.offsetWidth; r.classList.add('show');
+        Sounds.sting();
+        setTimeout(() => toast(pick(['For a second you saw someone behind you in the screen.', 'Something moved in the reflection.', 'You check behind you. Nothing there.']), 'info', 3500), 1300);
+    },
+    possessed: () => {
+        focusWindow('terminal', true);
+        const msg = pick(['i can hear you typing', 'turn around', 'you left the door unlocked', 'its not a game for me', 'i like your apartment', 'lights off lights off lights off']);
+        const div = termPrint('', 'ghost');
+        let i = 0;
+        const typer = setInterval(() => {
+            if (State.phase !== 'playing') return clearInterval(typer);
+            div.textContent = msg.slice(0, ++i);
+            Sounds.key();
+            els.term.root.scrollTop = els.term.root.scrollHeight;
+            if (i >= msg.length) { clearInterval(typer); setTimeout(() => { div.classList.add('fade'); setTimeout(() => div.remove(), 2100); }, 2500); }
+        }, 110 + rand(80));
+    },
+    notes: () => {
+        const a = els.notes.area;
+        a.value += (a.value && !a.value.endsWith('\n') ? '\n' : '') + pick(['DONT OPEN THE DOOR', 'it was here before you', 'who are you writing these for', '4C 4C 4C 4C 4C']);
+        focusWindow('notes');
+        Sounds.sting();
+    },
+    voice: () => {
+        whisper(pick(['behind you', 'lights off', 'i see you', 'you are not alone in there', 'keep typing']));
+        toast('...did you hear that?', 'info', 2500);
+    },
+    subliminal: () => flashFace(),
 };
+const LATE_EVENTS = ['subliminal', 'voice', 'possessed', 'reflection'];
+const AFTER_MAILS = [
+    { from: '???', addr: 'null@0.0.0.0', subject: 'you held your breath', body: '<p>you held your breath. cute.</p><p>next time i\'ll wait longer.</p>' },
+    { from: '???', addr: 'null@0.0.0.0', subject: 'nice door', body: '<p>i put my ear against it. your heart is so loud.</p>' },
+    { from: 'unit_5A', addr: '5a@tenants.onyx', subject: 'did you see it', body: '<p>it stood outside your door for a long time.</p><p>it was smiling at the peephole.</p>' },
+    { from: 'operator', addr: 'operator@4c.local', subject: '(no subject)', body: '<p class="mono">i was here first. i was here first. i was here first.</p>' },
+];
+function creepyMail(m) {
+    if (State.phase !== 'playing') return;
+    const mail = { id: 'x' + Date.now() + rand(999), delay: 1, from: m.from, addr: m.addr, subject: m.subject, body: () => m.body };
+    MAILS.push(mail);
+    mailState.delivered.unshift(mail);
+    renderMailList();
+    Sounds.mail();
+    toast(`✉️ New mail from <b>${escapeHtml(m.from)}</b>: ${escapeHtml(m.subject)}`, 'info');
+}
+
+// ============================================================
+// DREAD: builds through the night and with every close call
+// ============================================================
+function dread() {
+    const night = (State.gameMinutes - NIGHT_START) / (NIGHT_END - NIGHT_START);
+    return Math.max(0, Math.min(1, night * 0.75 + State.stats.visitorsSurvived * 0.07 + State.found.filter(Boolean).length * 0.03));
+}
+function updateAmbientDread() {
+    if (!ambient || !audioCtx) return;
+    const d = dread(), t = audioCtx.currentTime;
+    ambient.g2.gain.linearRampToValueAtTime(d * 0.04, t + 8);
+    ambient.lp.frequency.linearRampToValueAtTime(120 + d * 260, t + 8);
+}
+function whisper(text) {
+    if (isMuted || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.pitch = 0.1; u.rate = 0.55; u.volume = 0.35;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+    } catch (e) { }
+}
+function flashFace() {
+    if (State.phase !== 'playing') return;
+    const js = $('#jumpscare'), c = $('#jumpscare-canvas');
+    c.width = window.innerWidth; c.height = window.innerHeight;
+    drawFace(c.getContext('2d'), c.width, c.height, 0.1);
+    js.classList.add('flash');
+    js.classList.remove('hidden');
+    noise(0.12, { vol: 0.4, freq: 2500, type: 'highpass' });
+    setTimeout(() => { if (State.phase === 'playing') js.classList.add('hidden'); js.classList.remove('flash'); }, 70);
+}
+// Background sounds in the building: creaks, scratching in the walls, distant doors
+function scheduleAmbience() {
+    State.timers.push(setTimeout(() => {
+        if (State.phase !== 'playing') return;
+        if (!State.visitor && !State.minigameActive) {
+            const d = dread();
+            pick([Sounds.creak, Sounds.creak, Sounds.scratch, d > 0.3 ? Sounds.slam : Sounds.creak, d > 0.5 ? Sounds.breath : Sounds.scratch])();
+        }
+        scheduleAmbience();
+    }, (30 - dread() * 18 + Math.random() * 20) * 1000));
+}
 let lastEvent = null;
 function scheduleEvent() {
     State.timers.push(setTimeout(() => {
         if (State.phase !== 'playing') return;
         if (!State.minigameActive && !State.visitor && !State.lightsOff) {
-            const options = Object.keys(EVENTS).filter(e => e !== lastEvent && !(e === 'outage' && State.netDown));
+            const options = Object.keys(EVENTS).filter(e => e !== lastEvent && !(e === 'outage' && State.netDown) && (dread() > 0.3 || !LATE_EVENTS.includes(e)));
             lastEvent = pick(options);
             EVENTS[lastEvent]();
         }
         scheduleEvent();
-    }, (45 + Math.random() * 60) * 1000));
+    }, (45 - dread() * 20 + Math.random() * (60 - dread() * 25)) * 1000));
 }
 
 // ============================================================
@@ -1830,6 +1984,8 @@ els.verify.btn.onclick = verifyAttempt;
 els.verify.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyAttempt(); });
 
 function stopTimers() {
+    document.body.classList.remove('playing');
+    if (window.speechSynthesis) speechSynthesis.cancel();
     State.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
     State.timers = [];
 }
