@@ -1,16 +1,21 @@
-# Σ Sigma OS — Restore Session
+# Σ Sigma OS — Until Dawn
 
-A fake-desktop hacking puzzle game in pure HTML/CSS/JS. No build step, no dependencies. Open `index.html` and jack in.
+A dark-web horror hacking game in pure HTML/CSS/JS. No build step, no dependencies. Open `index.html` and jack in.
 
 ## The game
-The master key (32 hex chars) has been split into **four segments** scattered across a dying corporate OS. Dig through the
-Intranet, read your coworkers' mail, and break into root on the Terminal. Then assemble the key, run the Decoder, and verify the
-protocol code before the **TRACE** hits 100%.
+It's 10:00 PM in apartment 4C. The master key for your machine has been cut into **six segments** and scattered across the
+dark net, your inbox and your own filesystem. Find them, join them, `decrypt` the key in the terminal, and verify the code
+**before 6:00 AM**.
 
-- **4 puzzle segments**, each hidden differently (nested archives, CSS "redaction", a backwards email, a root-only file behind a password you have to social-engineer).
-- **Terminal** with `ls`, `cd`, `cat`, `sudo`, `rev`, tab completion, history, `hint`, and a few easter eggs.
-- **Mail** that arrives during play, including one very legit yacht offer.
-- **Firewall minigame**: click red hostiles, avoid blue friendlies, 3 shields, combo multiplier, difficulty that ramps up.
-- **Trace meter**: rises over time and with mistakes, falls when you beat the firewall. At 100% you lose.
-- **3 difficulties** (Casual / Normal / Σ Sigma), **score & ranks** (D → S → Σ), **15 achievements**, local **Hall of Fame**.
-- Every run randomizes the key, the protocol code, and the password.
+Something walks the halls of this building at night. When you hear footsteps, **turn off your lights (L)** and **don't move**.
+
+### Features
+- **Onyx Browser**: random `.onyx` addresses each run, editable address bar, circuit-building load times, failed connections,
+  dead links, a honeypot, a captcha gate, bookmarks, and a numbers-station site that's only on air at odd hours.
+- **Terminal-driven hacking**: `netscan` finds unlisted sites, `curl` reveals what pages hide in their source, `radio` tunes
+  into a numbers station, `sudo` with a password you socially engineer, `decrypt` for the final key, plus tab completion,
+  history, `man` pages and easter eggs.
+- **The Visitor**: footsteps, knocking, heartbeat audio, a lights-off stillness check, and a jumpscare if it hears you.
+- **Firewall fights**: click red, avoid blue, 3 shields, combos. Lose and they leak your address, and the Visitor comes sooner.
+- **Night clock**: dawn is your deadline. Hints and wrong answers burn time.
+- 3 difficulties, score & ranks (D → Σ), 19 achievements, local Hall of Fame, synthesized ambient horror audio.
