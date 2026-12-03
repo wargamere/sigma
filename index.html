@@ -9,17 +9,50 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600&display=swap"
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@400;600;800&display=swap"
         rel="stylesheet">
 </head>
 
 <body>
+    <div id="crt" aria-hidden="true"></div>
+    <div id="toasts"></div>
+
+    <!-- BOOT -->
     <div id="boot-sequence">
         <div class="terminal-text">
             <p>> KERNEL_INIT...</p>
             <p>> MOUNTING VIRTUAL FILESYSTEM...</p>
             <p>> ERROR: SECURITY HASH FRAGMENTATION DETECTED.</p>
             <p>> LAUNCHING RECOVERY MODE...</p>
+        </div>
+        <div class="boot-skip">click to skip</div>
+    </div>
+
+    <!-- TITLE -->
+    <div id="title-screen" class="hidden">
+        <div class="title-inner">
+            <div class="title-logo glitch" data-text="Σ SIGMA OS">Σ SIGMA OS</div>
+            <div class="title-sub">RESTORE SESSION // the system is shattered. you are its last operator.</div>
+            <div class="difficulty-pick">
+                <button class="diff-btn" data-diff="casual">
+                    <span class="diff-name">CASUAL</span>
+                    <span class="diff-desc">No passive trace. Slow firewall. Just vibes.</span>
+                </button>
+                <button class="diff-btn selected" data-diff="normal">
+                    <span class="diff-name">NORMAL</span>
+                    <span class="diff-desc">The trace is coming. Don't dawdle.</span>
+                </button>
+                <button class="diff-btn" data-diff="sigma">
+                    <span class="diff-name">Σ SIGMA</span>
+                    <span class="diff-desc">Fast trace. Brutal firewall. Grindset only.</span>
+                </button>
+            </div>
+            <button id="start-btn" class="primary-btn big">JACK IN</button>
+            <div class="title-board">
+                <h3>LOCAL HALL OF FAME</h3>
+                <ol id="title-leaderboard"></ol>
+            </div>
+            <div class="title-foot">Achievements unlocked: <span id="title-ach-count">0</span></div>
         </div>
     </div>
 
@@ -31,25 +64,47 @@
                 <span class="os-name">SIGMA OS</span>
                 <span class="version">v4.0.4-RECOVERY</span>
             </div>
+            <div class="mission-hud">
+                <div class="seg-tracker" title="Key segments recovered">
+                    <span class="seg-label">KEY</span>
+                    <span class="seg" data-seg="1">01</span>
+                    <span class="seg" data-seg="2">02</span>
+                    <span class="seg" data-seg="3">03</span>
+                    <span class="seg" data-seg="4">04</span>
+                </div>
+                <div class="trace-meter" title="If the trace hits 100%, you're caught.">
+                    <span class="trace-label">TRACE</span>
+                    <div class="trace-bar"><div class="trace-fill" id="trace-fill"></div></div>
+                    <span id="trace-pct">0%</span>
+                </div>
+            </div>
             <div class="system-tray">
-                <button id="mute-toggle" class="icon-btn" aria-label="Toggle Mute">
-                    🔊
-                </button>
+                <span id="run-timer" title="Session time">00:00</span>
+                <button id="mute-toggle" class="icon-btn" aria-label="Toggle Mute">🔊</button>
                 <span id="clock">00:00</span>
             </div>
         </div>
 
         <!-- WORKSPACE AREA -->
         <div id="workspace">
-            <!-- DESKTOP ICONS -->
             <div id="desktop-icons">
                 <div class="desktop-icon" data-target="pdf-viewer">
                     <span class="icon">📄</span>
                     <span class="label">How to Play.pdf</span>
                 </div>
+                <div class="desktop-icon" data-target="browser">
+                    <span class="icon">🌐</span>
+                    <span class="label">Intranet</span>
+                </div>
+                <div class="desktop-icon" data-target="mail">
+                    <span class="icon">✉️</span>
+                    <span class="label">Mail</span>
+                </div>
+                <div class="desktop-icon" data-target="terminal">
+                    <span class="icon">🖥️</span>
+                    <span class="label">Terminal</span>
+                </div>
             </div>
-
-            <!-- APP WINDOWS -->
 
             <!-- BROWSER -->
             <div id="window-browser" class="window minimized" data-app="browser">
@@ -60,13 +115,13 @@
                         <button class="win-btn close">×</button>
                     </div>
                 </div>
-                <div class="window-content">
+                <div class="window-content flex-col">
                     <div class="browser-chrome">
                         <div class="nav-bar">
-                            <button class="nav-btn" disabled>←</button>
-                            <button class="nav-btn" disabled>→</button>
-                            <button class="nav-btn">↻</button>
-                            <input type="text" class="url-bar" value="local://index" readonly>
+                            <button class="nav-btn" id="nav-back" disabled>←</button>
+                            <button class="nav-btn" id="nav-fwd" disabled>→</button>
+                            <button class="nav-btn" id="nav-reload">↻</button>
+                            <input type="text" class="url-bar" value="local://home" readonly>
                         </div>
                     </div>
                     <div class="browser-body">
@@ -80,9 +135,7 @@
                                 <li data-url="local://legacy-docs">Archive</li>
                             </ul>
                         </aside>
-                        <main id="browser-viewport">
-                            <!-- Injected by JS -->
-                        </main>
+                        <main id="browser-viewport"></main>
                     </div>
                 </div>
             </div>
@@ -101,7 +154,41 @@
                         <button id="notes-clear">Clear</button>
                         <button id="notes-copy">Copy All</button>
                     </div>
-                    <textarea id="notes-area" placeholder="Use this scratchpad to combine fragments..."></textarea>
+                    <textarea id="notes-area" spellcheck="false"
+                        placeholder="Use this scratchpad to combine fragments..."></textarea>
+                </div>
+            </div>
+
+            <!-- TERMINAL -->
+            <div id="window-terminal" class="window minimized" data-app="terminal">
+                <div class="title-bar">
+                    <div class="window-title">operator@sigma: ~</div>
+                    <div class="window-controls">
+                        <button class="win-btn min">–</button>
+                        <button class="win-btn close">×</button>
+                    </div>
+                </div>
+                <div class="window-content term" id="term">
+                    <div id="term-output"></div>
+                    <div class="term-line">
+                        <span id="term-prompt">operator@sigma:~$</span>
+                        <input id="term-input" type="text" autocomplete="off" spellcheck="false">
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAIL -->
+            <div id="window-mail" class="window minimized" data-app="mail">
+                <div class="title-bar">
+                    <div class="window-title">SigMail — Inbox</div>
+                    <div class="window-controls">
+                        <button class="win-btn min">–</button>
+                        <button class="win-btn close">×</button>
+                    </div>
+                </div>
+                <div class="window-content mail">
+                    <ul id="mail-list"></ul>
+                    <div id="mail-view"><div class="mail-empty">Select a message.</div></div>
                 </div>
             </div>
 
@@ -119,7 +206,7 @@
                         <h2>RECOVERY AUTHORIZATION</h2>
                         <p>Enter the complete decoded protocol key to restore system integrity.</p>
                         <div class="input-group">
-                            <input type="text" id="verify-input" placeholder="ENTER-CODE-HERE">
+                            <input type="text" id="verify-input" placeholder="SIGMA-XXXX-XXXX" spellcheck="false">
                         </div>
                         <button id="verify-btn" class="primary-btn">VERIFY IDENTITY</button>
                         <div id="verify-msg"></div>
@@ -142,47 +229,66 @@
                             <h1>SIGMA OS - OPERATOR MANUAL</h1>
                             <hr>
                             <h2>1. INTRODUCTION</h2>
-                            <p>Welcome, Operator. Your mission is to restore system integrity. The system has been
-                                fragmented into hashes.</p>
+                            <p>Welcome, Operator. The master security key (32 hex characters) has been split into
+                                <strong>four 8-character segments</strong> and scattered across the system. Find them,
+                                put them in order, decode, and verify — before the intruders trace you.</p>
 
                             <h2>2. TOOLS</h2>
                             <ul>
-                                <li><strong>Browser (Glob):</strong> Explore local Intranet pages to find hidden hash
-                                    fragments. Look for clues in comments, footers, and archived data.</li>
-                                <li><strong>Notes (Scratchpad):</strong> Use this to assemble fragments you find.</li>
-                                <li><strong>Decoder (Hash Tool):</strong> Once you have the full 32-character hash,
-                                    enter it here to start the decryption process.</li>
-                                <li><strong>Verify (System):</strong> The final step. Enter the decrypted protocol key
-                                    here to win.</li>
+                                <li><strong>Intranet:</strong> The company's local web pages. Look closely.</li>
+                                <li><strong>Mail:</strong> Your inbox. Coworkers say things they shouldn't.</li>
+                                <li><strong>Terminal:</strong> A real(ish) shell. Type <code>help</code>.</li>
+                                <li><strong>Notes:</strong> Scratchpad to assemble segments.</li>
+                                <li><strong>Decoder:</strong> (Intranet) Paste the full 32-char key to decrypt the
+                                    protocol code.</li>
+                                <li><strong>Verify:</strong> Enter the protocol code to win.</li>
                             </ul>
 
-                            <h2>3. SECURITY ALERTS</h2>
-                            <p><strong>WARNING:</strong> Decryption triggers active countermeasures. You will be
-                                attacked by the system's firewall.</p>
-                            <p><strong>DEFENSE:</strong> Click the red defense nodes before they shrink to 0. If you
-                                miss too many, the system reboots.</p>
+                            <h2>3. TRACE</h2>
+                            <p>The <strong>TRACE</strong> meter at the top creeps up over time. Wrong decode attempts,
+                                hints and failed defenses push it up faster. Beating the firewall pushes it down. At
+                                100% the session is terminated.</p>
+
+                            <h2>4. FIREWALL DEFENSE</h2>
+                            <p>Intrusions happen. Click the <strong style="color:#da3633">RED</strong> hostile nodes
+                                before they collapse. <strong>Do NOT</strong> click the <strong
+                                    style="color:#2f81f7">BLUE</strong> friendly packets. You have 3 shields. Chain hits
+                                for combo multipliers.</p>
+
+                            <h2>5. SCORING</h2>
+                            <p>Faster runs, lower trace, fewer hints and clean defenses score higher. Reach rank
+                                <strong>Σ</strong> to prove you are truly sigma.</p>
                         </div>
                     </div>
                 </div>
             </div>
 
+            <!-- START MENU -->
+            <div id="start-menu" class="hidden">
+                <div class="start-head">∑ Sigma OS</div>
+                <button data-open="browser">🌐 Intranet</button>
+                <button data-open="mail">✉️ Mail</button>
+                <button data-open="terminal">🖥️ Terminal</button>
+                <button data-open="notes">📝 Notes</button>
+                <button data-open="verify">🔒 Verify</button>
+                <button data-open="pdf-viewer">📄 How to Play</button>
+                <hr>
+                <button id="menu-reboot">⏻ Abort &amp; Reboot</button>
+            </div>
         </div>
 
         <!-- TASKBAR -->
         <div id="taskbar">
-            <button class="start-btn">
+            <button class="start-btn" id="start-menu-btn">
                 <div class="logo">∑</div>
             </button>
             <div class="task-apps">
-                <button class="app-icon" data-target="browser" title="Browser">
-                    🌐
-                </button>
-                <button class="app-icon" data-target="notes" title="Notes">
-                    📝
-                </button>
-                <button class="app-icon" data-target="verify" title="Verify">
-                    🔒
-                </button>
+                <button class="app-icon" data-target="browser" title="Intranet">🌐</button>
+                <button class="app-icon" data-target="mail" title="Mail">✉️<span class="badge hidden"
+                        id="mail-badge">0</span></button>
+                <button class="app-icon" data-target="terminal" title="Terminal">🖥️</button>
+                <button class="app-icon" data-target="notes" title="Notes">📝</button>
+                <button class="app-icon" data-target="verify" title="Verify">🔒</button>
             </div>
             <div class="task-utility"></div>
         </div>
@@ -190,25 +296,44 @@
 
     <!-- MINIGAME OVERLAY -->
     <div id="intrusion-overlay" class="hidden">
-        <div class="intrusion-warning">
-            <h1>⚠ INTRUSION DETECTED ⚠</h1>
-            <p>FIREWALL BREACH IN PROGRESS</p>
+        <div class="intrusion-hud">
+            <div class="intrusion-warning">
+                <h1 id="intrusion-title">⚠ INTRUSION DETECTED ⚠</h1>
+                <p id="intrusion-sub">FIREWALL BREACH IN PROGRESS</p>
+            </div>
             <div class="intrusion-stats">
-                DEFLECTED: <span id="defense-score">0</span> / <span id="defense-target">10</span>
+                <span>SHIELDS <span id="defense-shields">♥♥♥</span></span>
+                <span>DEFLECTED <span id="defense-score">0</span>/<span id="defense-target">10</span></span>
+                <span>COMBO <span id="defense-combo">x1</span></span>
+                <span>PTS <span id="defense-points">0</span></span>
             </div>
         </div>
-        <div id="defense-grid">
-            <!-- Circles spawned here -->
-        </div>
+        <div id="defense-grid"></div>
     </div>
 
     <!-- WIN OVERLAY -->
     <div id="win-overlay" class="hidden">
-        <div class="win-modal">
+        <div class="end-modal win-modal">
             <h1>ACCESS GRANTED</h1>
             <p>System Integrity Restored.</p>
-            <div class="code-display">SIGMA-PROTOCOL-VERIFIED</div>
-            <button id="restart-btn" class="primary-btn">Reboot System</button>
+            <div class="rank-badge" id="win-rank">S</div>
+            <div class="end-stats" id="win-stats"></div>
+            <div class="end-ach" id="win-ach"></div>
+            <div class="title-board">
+                <h3>LOCAL HALL OF FAME</h3>
+                <ol id="win-leaderboard"></ol>
+            </div>
+            <button class="primary-btn restart-btn">Reboot System</button>
+        </div>
+    </div>
+
+    <!-- GAME OVER OVERLAY -->
+    <div id="gameover-overlay" class="hidden">
+        <div class="end-modal lose-modal">
+            <h1 class="glitch" data-text="TRACE COMPLETE">TRACE COMPLETE</h1>
+            <p>They found you. Session terminated.</p>
+            <div class="end-stats" id="lose-stats"></div>
+            <button class="primary-btn restart-btn">Try Again</button>
         </div>
     </div>
 
