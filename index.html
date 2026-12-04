@@ -34,6 +34,7 @@
         <div class="title-inner">
             <div class="title-logo glitch" data-text="Σ SIGMA OS">Σ SIGMA OS</div>
             <div class="title-sub">apartment 4C. 10:00 PM. the key is in pieces, somewhere on the dark net.<br>find it before dawn. and if you hear footsteps, turn off the lights.</div>
+            <div class="night-pick" id="night-pick"></div>
             <div class="difficulty-pick">
                 <button class="diff-btn" data-diff="casual">
                     <span class="diff-name">CASUAL</span>
@@ -103,6 +104,10 @@
                     <span class="icon">✉️</span>
                     <span class="label">Mail</span>
                 </div>
+                <div class="desktop-icon cams-only" data-target="cams">
+                    <span class="icon">📹</span>
+                    <span class="label">Cameras</span>
+                </div>
                 <div class="desktop-icon" data-target="terminal">
                     <span class="icon">🖥️</span>
                     <span class="label">Terminal</span>
@@ -136,6 +141,18 @@
                         <main id="browser-viewport"></main>
                     </div>
                 </div>
+            </div>
+
+            <!-- CAMERAS (night 2+) -->
+            <div id="window-cams" class="window minimized" data-app="cams">
+                <div class="title-bar">
+                    <div class="window-title">Calder Security · Live Feeds</div>
+                    <div class="window-controls">
+                        <button class="win-btn min">–</button>
+                        <button class="win-btn close">×</button>
+                    </div>
+                </div>
+                <div class="window-content"><div id="cam-grid"></div></div>
             </div>
 
             <!-- NOTES -->
@@ -261,6 +278,7 @@
                             <h2>5. SCORING</h2>
                             <p>Finish fast, with night to spare, few hints and clean defenses. Surviving visits earns
                                 points. Reach rank <strong>Σ</strong> to prove you are truly sigma.</p>
+                            <div id="pdf-level"></div>
                         </div>
                     </div>
                 </div>
@@ -272,6 +290,7 @@
                 <button data-open="browser">🧅 Onyx Browser</button>
                 <button data-open="mail">✉️ Mail</button>
                 <button data-open="terminal">🖥️ Terminal</button>
+                <button data-open="cams" class="cams-only">📹 Cameras</button>
                 <button data-open="notes">📝 Notes</button>
                 <button data-open="verify">🔒 Verify</button>
                 <button data-open="pdf-viewer">📄 How to Play</button>
@@ -290,6 +309,7 @@
                 <button class="app-icon" data-target="mail" title="Mail">✉️<span class="badge hidden"
                         id="mail-badge">0</span></button>
                 <button class="app-icon" data-target="terminal" title="Terminal">🖥️</button>
+                <button class="app-icon cams-only" data-target="cams" title="Cameras">📹</button>
                 <button class="app-icon" data-target="notes" title="Notes">📝</button>
                 <button class="app-icon" data-target="verify" title="Verify">🔒</button>
             </div>
@@ -320,6 +340,7 @@
         <div id="door-gap" aria-hidden="true"><span class="foot"></span><span class="foot"></span></div>
     </div>
     <div id="reflection" aria-hidden="true"></div>
+    <div id="power-overlay" aria-hidden="true"></div>
 
     <!-- JUMPSCARE -->
     <div id="jumpscare" class="hidden"><canvas id="jumpscare-canvas"></canvas></div>
@@ -336,6 +357,7 @@
                 <h3>LOCAL HALL OF FAME</h3>
                 <ol id="win-leaderboard"></ol>
             </div>
+            <button class="primary-btn hidden" id="next-night-btn"></button>
             <button class="primary-btn restart-btn">Reboot System</button>
         </div>
     </div>
