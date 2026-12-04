@@ -46,7 +46,41 @@ const SITES = {
 // and shuffled into a random segment order.
 // ------------------------------------------------------------
 const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const METHODS = shuffle(['doll', 'redact', 'jdoe', 'root', 'radio', 'mirror', 'b64', 'grep', 'vault']).slice(0, KEY_COUNT);
+// ------------------------------------------------------------
+// NIGHTS (levels). Same core loop, new puzzles and new threats.
+// The night is picked with ?night=N and unlocked by beating the one before.
+// ------------------------------------------------------------
+const OLD_METHODS = ['doll', 'redact', 'jdoe', 'root', 'radio', 'mirror', 'b64', 'grep', 'vault'];
+const NEW_METHODS = ['cam', 'rot', 'strings', 'zip', 'morse', 'ps', 'exif'];
+const LEVELS = {
+    1: {
+        title: 'Apartment 4C', tag: 'NIGHT 1', place: 'apartment 4C',
+        sub: 'apartment 4C. 10:00 PM. the key is in pieces, somewhere on the dark net.<br>find it before dawn. and if you hear footsteps, turn off the lights.',
+        pick: () => shuffle(OLD_METHODS).slice(0, KEY_COUNT),
+        cams: false, power: false, watcher: false, visitorMul: 1,
+        win: 'The key is whole. Sunlight is coming.',
+    },
+    2: {
+        title: 'The Night Shift', tag: 'NIGHT 2', place: 'the security office',
+        sub: 'you took the night guard job downstairs to find out what walks these halls.<br>new key, new hiding places. and now you can watch it coming on the cameras.',
+        pick: () => shuffle(NEW_METHODS).slice(0, KEY_COUNT),
+        cams: true, power: false, watcher: false, visitorMul: 0.9,
+        win: 'The shift is over. The day guard is late. He is never late.',
+    },
+    3: {
+        title: 'Last Light', tag: 'NIGHT 3', place: 'apartment 4C',
+        sub: 'back in 4C. it knows which door is yours now.<br>the power is failing, and something is using your webcam.',
+        pick: () => shuffle([...shuffle(NEW_METHODS).slice(0, 3), ...shuffle(OLD_METHODS).slice(0, 3)]),
+        cams: true, power: true, watcher: true, visitorMul: 0.8,
+        win: 'Sunlight. The footsteps stop. For the first time in three nights, the building is quiet.',
+    },
+};
+const NIGHTS_BEATEN = (() => { try { return JSON.parse(localStorage.getItem('sigma.nightsBeaten')) || 0; } catch (e) { return 0; } })();
+const REQUESTED_NIGHT = parseInt(new URLSearchParams(location.search).get('night'), 10) || 1;
+const LEVEL_ID = Math.max(1, Math.min(3, REQUESTED_NIGHT, NIGHTS_BEATEN + 1));
+const LEVEL = LEVELS[LEVEL_ID];
+document.body.dataset.level = LEVEL_ID;
+const METHODS = LEVEL.pick();
 const has = (m) => METHODS.includes(m);
 const segOf = (m) => METHODS.indexOf(m);
 const segLabel = (m) => `SEG-0${segOf(m) + 1}`;
@@ -55,6 +89,13 @@ const findBy = (m) => { if (has(m)) markFound(segOf(m)); };
 CONFIG.BUILT_YEAR = String(1904 + rand(70));
 CONFIG.DOLL_BOX = 12 + rand(3);
 CONFIG.ROOT_FILE = '/root/' + pick(['segment', 'piece', 'shard', 'fragment']) + '.key';
+CONFIG.ROT = 1 + rand(24);
+CONFIG.ZIP_PASS = pick(['lodger', 'tallman', 'neighbor', 'janitor', 'stilts', 'grinner', 'visitor']);
+CONFIG.PHOTO = `IMG_${1000 + rand(9000)}.jpg`;
+CONFIG.WATCHER_PID = 300 + rand(9000);
+SITES.logbook = 'http://' + onion();
+SITES.elevator = 'http://' + onion();
+SITES.lostfound = 'http://' + onion();
 CONFIG.B64 = btoa(has('b64') ? `${segLabel('b64')}: ${segVal('b64')}` : 'nice try. nothing here. go outside.');
 
 const METHOD_INFO = {
@@ -67,7 +108,17 @@ const METHOD_INFO = {
     b64: { clue: 'Someone on the tenants board posted theirs in a code the mods can\'t read.', hint: 'Tenants Board → cipher_kid\'s post. Decode it in the terminal: base64 -d <text>' },
     grep: { clue: 'Buried in the system log, under a thousand lines of noise.', hint: 'The log is too long to read. Search it: grep SEG /var/log/syslog' },
     vault: { clue: 'Your own vault. Its PIN is the year this building went up.', hint: 'The Tenants Board header says when the building was established. Then: unlock vault.lock <year>' },
+    cam: { clue: 'Something is written on the basement wall. The cameras can almost read it.', hint: 'Open Cameras 📹 → click CAM 4 (Basement) → ENHANCE, and wait for it to sharpen.' },
+    rot: { clue: 'Caesar intercepted a message. He always shifts his letters by the same number. The guard logbook knows it.', hint: 'Night Shift Logbook (on the Index) says how far Caesar shifts. Then: rot <n> intercepted.txt' },
+    strings: { clue: 'The badge reader\'s firmware has words buried in the noise.', hint: 'cat /opt/badge/badge.bin is garbage. Pull out the readable text: strings /opt/badge/badge.bin' },
+    zip: { clue: 'The evidence was zipped and locked. The password is what the guards call the thing in the basement.', hint: 'Night Shift Logbook → the guards\' name for it. Then: unzip evidence.zip <name>' },
+    morse: { clue: 'The elevator is stuck between floors. Its lamp keeps blinking the same pattern.', hint: 'Elevator Diagnostics (on the Index) → copy the lamp pattern → morse <pattern> in the terminal.' },
+    ps: { clue: 'Something is running on this machine that you didn\'t start. Look at every process, not just yours.', hint: 'ps only shows your own processes. Try: ps -a' },
+    exif: { clue: 'A photo in the Lost & Found remembers more than it shows. Read what\'s written inside the file.', hint: 'Lost & Found (on the Index) → note the photo\'s file name → exif ' + CONFIG.PHOTO },
 };
+const MORSE = { a: '.-', b: '-...', c: '-.-.', d: '-..', e: '.', f: '..-.', 0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.' };
+const toMorse = (t) => t.split('').map(c => MORSE[c] || '?').join(' ');
+const rotate = (t, n) => t.replace(/[a-z]/gi, c => { const b = c <= 'Z' ? 65 : 97; return String.fromCharCode((c.charCodeAt(0) - b + n + 26) % 26 + b); });
 
 const DIFFICULTY = {
     casual: { label: 'CASUAL', minuteMs: 2500, visitorMin: 140, visitorMax: 220, react: 9000, still: 4000, nodes: 8, spawnStart: 1100, spawnEnd: 800, ttlStart: 2800, ttlEnd: 2200, friendly: 0.1, intrusionMin: 150, intrusionMax: 220, bonus: 0 },
@@ -335,6 +386,11 @@ const ACHIEVEMENTS = {
     bigbrain: { icon: '🧠', name: 'Big Brain', desc: 'Win without using hints.' },
     grindset: { icon: 'Σ', name: 'Sigma Grindset', desc: 'Win on Σ SIGMA difficulty.' },
     sigma_rank: { icon: '👑', name: 'Truly Sigma', desc: 'Achieve rank Σ.' },
+    night2: { icon: '🔦', name: 'Graveyard Shift', desc: 'Survive Night 2: The Night Shift.' },
+    night3: { icon: '🌅', name: 'Last Light', desc: 'Survive all three nights.' },
+    caesar: { icon: '🏛️', name: 'Et Tu', desc: 'Undo Caesar\'s shift.' },
+    electrician: { icon: '⚡', name: 'Electrician', desc: 'Reset the breaker in a blackout.' },
+    unseen: { icon: '🙈', name: 'Unseen', desc: 'Cover the webcam before it sees you.' },
 };
 let unlocked = Store.get('achievements', {});
 
@@ -372,6 +428,7 @@ function renderLeaderboard(ol) {
 function showTitle() {
     State.phase = 'title';
     els.title.classList.remove('hidden');
+    renderNightPick();
     renderLeaderboard($('#title-leaderboard'));
     $('#title-ach-count').innerText = `${Object.keys(unlocked).filter(k => ACHIEVEMENTS[k]).length} / ${Object.keys(ACHIEVEMENTS).length}`;
     const lastDiff = Store.get('difficulty', 'normal');
@@ -396,6 +453,14 @@ $('#start-btn').onclick = () => {
 
 function startRun() {
     State.phase = 'playing';
+    $('.os-identity .version').innerText = `${LEVEL.tag} · ${LEVEL.title.toUpperCase()}`;
+    if (LEVEL.cams) renderCams();
+    const man = $('#pdf-level');
+    if (man) man.innerHTML = LEVEL_ID === 1 ? '' : `<h2>6. ${LEVEL.tag}: ${LEVEL.title.toUpperCase()}</h2>
+        <p>New hiding places tonight, and new terminal tools to dig them out: <code>rot</code>, <code>strings</code>, <code>unzip</code>, <code>morse</code>, <code>exif</code>, <code>ps</code>. Type <code>help</code> and <code>man &lt;cmd&gt;</code>.</p>
+        <p><strong>Cameras 📹:</strong> it comes up from the basement (CAM 4), then the stairwell, then the hallway. When it's on CAM 2, get ready to kill the lights. Click a feed to look closer, but don't stare at it.</p>
+        ${LEVEL.power ? `<p><strong>Blackouts:</strong> when the power dies you only see what your flashlight points at. Type <code>breaker</code> to reset it.</p>
+        <p><strong>The webcam:</strong> if the <span style="color:#f33">● CAM</span> light turns on, cover it fast: click it, press <b>C</b>, or type <code>camoff</code>. If it sees you, it comes.</p>` : ''}`;
     State.startTime = Date.now();
     document.body.classList.add('playing');
     els.desktop.classList.remove('hidden');
@@ -415,7 +480,8 @@ function startRun() {
     scheduleAmbience();
     setTimeout(() => focusWindow('pdf-viewer'), 400);
     termBoot();
-    toast(`It's 10:00 PM. You have until <b>dawn</b>. Read <b>How to Play.pdf</b> first.`, 'info', 6000);
+    toast(`<b>${LEVEL.tag}: ${LEVEL.title}.</b> It's 10:00 PM. You have until <b>dawn</b>. Read <b>How to Play.pdf</b> first.`, 'info', 6000);
+    if (LEVEL.power) document.addEventListener('mousemove', (e) => { document.body.style.setProperty('--mx', e.clientX + 'px'); document.body.style.setProperty('--my', e.clientY + 'px'); });
 }
 
 // ============================================================
@@ -617,8 +683,11 @@ function noticeMovement(dist) {
 }
 
 function scheduleVisitor(sec) {
-    sec *= 1 - dread() * 0.4;
+    sec *= (1 - dread() * 0.4) * LEVEL.visitorMul;
     State.timers.push(setTimeout(() => startVisitor(false), sec * 1000));
+    if (LEVEL.cams) [[24, 'basement'], [15, 'stair'], [7, 'hall']].forEach(([before, where]) => {
+        State.timers.push(setTimeout(() => { if (!State.visitor) camSet(where); }, Math.max(0, sec - before) * 1000));
+    });
 }
 
 function startVisitor(urgent) {
@@ -627,6 +696,7 @@ function startVisitor(urgent) {
     const diff = DIFFICULTY[State.difficulty];
     const react = urgent ? diff.react * 0.8 : diff.react;
     const v = State.visitor = { stage: 'approach', timeouts: [], moved: 0, armedAt: 0 };
+    camSet('door');
     document.body.classList.add('visitor-near');
     toast(pick(['🚪 Footsteps in the hallway. Getting closer.', '🚪 Someone is on the stairs.', '🚪 Something is walking toward your door.']) + '<br><small>Lights off (<b>L</b>). Don\'t move.</small>', 'danger', 4000);
     const steps = Math.max(4, Math.floor(react / 650));
@@ -667,6 +737,7 @@ function clearVisitor() {
     State.visitor = null;
     document.body.classList.remove('visitor-near');
     els.lights.classList.remove('feet', 'gap-flicker');
+    camSet(null);
 }
 
 function survivedVisitor() {
@@ -842,6 +913,14 @@ const EVENTS = {
     subliminal: () => flashFace(),
 };
 const LATE_EVENTS = ['subliminal', 'voice', 'possessed', 'reflection'];
+if (LEVEL.power) EVENTS.blackout = () => startBlackout();
+if (LEVEL.watcher) EVENTS.webcam = () => startWatcher();
+if (LEVEL.cams) EVENTS.camghost = () => {
+    const where = pick(['basement', 'stair', 'hall']);
+    camSet(where);
+    State.timers.push(setTimeout(() => { if (!State.visitor && cams.where === where) camSet(null); }, 6000 + rand(5000)));
+    toast(pick(['📹 Motion detected on a camera.', '📹 Something moved on the feeds.']), 'info', 3000);
+};
 const AFTER_MAILS = [
     { from: '???', addr: 'null@0.0.0.0', subject: 'you held your breath', body: '<p>you held your breath. cute.</p><p>next time i\'ll wait longer.</p>' },
     { from: '???', addr: 'null@0.0.0.0', subject: 'nice door', body: '<p>i put my ear against it. your heart is so loud.</p>' },
@@ -890,6 +969,135 @@ function flashFace() {
     noise(0.12, { vol: 0.4, freq: 2500, type: 'highpass' });
     setTimeout(() => { if (State.phase === 'playing') js.classList.add('hidden'); js.classList.remove('flash'); }, 70);
 }
+// ============================================================
+// NIGHT SELECT
+// ============================================================
+function renderNightPick() {
+    const box = $('#night-pick');
+    if (!box) return;
+    $('.title-sub').innerHTML = LEVEL.sub;
+    box.innerHTML = Object.entries(LEVELS).map(([id, L]) => {
+        const locked = +id > NIGHTS_BEATEN + 1;
+        return `<button class="night-btn ${+id === LEVEL_ID ? 'selected' : ''} ${locked ? 'locked' : ''}" data-night="${id}" ${locked ? 'disabled' : ''}>
+            <span class="night-tag">${L.tag}${+id <= NIGHTS_BEATEN ? ' ✓' : ''}</span>
+            <span class="night-name">${locked ? '🔒 ???' : L.title}</span></button>`;
+    }).join('');
+    $$('.night-btn').forEach(b => b.onclick = () => {
+        if (b.disabled || +b.dataset.night === LEVEL_ID) return;
+        location.search = '?night=' + b.dataset.night;
+    });
+}
+if (new URLSearchParams(location.search).has('night')) setTimeout(() => { if (typeof finishBoot === 'function') finishBoot(); }, 0);
+
+// ============================================================
+// SECURITY CAMERAS (Night 2+)
+// ============================================================
+const CAMS = [['door', 'CAM 1 · YOUR DOOR'], ['hall', 'CAM 2 · HALLWAY'], ['stair', 'CAM 3 · STAIRWELL B'], ['basement', 'CAM 4 · BASEMENT']];
+const cams = { where: null, enhanced: false, big: null };
+function renderCams() {
+    const grid = $('#cam-grid');
+    if (!grid) return;
+    grid.innerHTML = CAMS.map(([id, label]) => `
+        <div class="cam-feed cam-${id} ${cams.big === id ? 'big' : ''} ${cams.big && cams.big !== id ? 'hidden' : ''}" data-cam="${id}">
+            <div class="cam-scene"></div>
+            <div class="cam-figure ${cams.where === id ? 'here' : ''}"></div>
+            ${id === 'basement' ? `<div class="cam-wall ${cams.enhanced ? 'sharp' : ''}">${has('cam') ? `${segLabel('cam')}<br>${segVal('cam')}` : 'IT SEES<br>YOU'}</div>` : ''}
+            <div class="cam-noise"></div>
+            <div class="cam-label">${label}</div><div class="cam-rec">● REC <span class="cam-time">${fmtNight()}</span></div>
+            ${cams.big === id && id === 'basement' ? `<button class="cam-enhance" id="cam-enhance" ${cams.enhanced ? 'disabled' : ''}>${cams.enhanced ? 'ENHANCED' : '🔍 ENHANCE'}</button>` : ''}
+        </div>`).join('') + (cams.big ? '<button class="cam-back" id="cam-back">← ALL CAMERAS</button>' : '');
+    $$('.cam-feed').forEach(f => f.onclick = (e) => {
+        if (e.target.closest('button') || cams.big) return;
+        Sounds.click();
+        cams.big = f.dataset.cam;
+        renderCams();
+        if (cams.where === cams.big && Math.random() < 0.4) setTimeout(() => { flashFace(); toast('It looked straight into the camera.', 'danger', 3000); }, 600 + rand(900));
+    });
+    const back = $('#cam-back');
+    if (back) back.onclick = () => { cams.big = null; renderCams(); };
+    const enh = $('#cam-enhance');
+    if (enh) enh.onclick = () => {
+        enh.disabled = true; enh.innerText = 'ENHANCING...';
+        Sounds.static(2500);
+        setTimeout(() => {
+            cams.enhanced = true;
+            if (State.phase !== 'playing') return;
+            renderCams();
+            if (has('cam')) findBy('cam');
+        }, 2800);
+    };
+}
+function camSet(where) {
+    if (!LEVEL.cams) return;
+    cams.where = where;
+    renderCams();
+}
+if (LEVEL.cams) {
+    setInterval(() => { $$('.cam-time').forEach(t => t.innerText = fmtNight()); }, 2000);
+}
+
+// ============================================================
+// BLACKOUT (Night 3): the power dies, you work by flashlight
+// ============================================================
+function startBlackout() {
+    if (State.blackout || State.phase !== 'playing') return;
+    State.blackout = { fixing: false };
+    document.body.classList.add('blackout');
+    Sounds.slam();
+    noise(1.5, { vol: 0.3, freq: 90 });
+    toast('⚡ The power just died. Your flashlight still works.<br><small>Reset it from the terminal: <b>breaker</b></small>', 'danger', 6000);
+    State.blackout.timer = setTimeout(endBlackout, 120000);
+    State.timers.push(State.blackout.timer);
+}
+function endBlackout() {
+    if (!State.blackout) return;
+    clearTimeout(State.blackout.timer);
+    State.blackout = null;
+    document.body.classList.remove('blackout');
+    if (State.phase === 'playing') { playTone(60, 1.2, 'sawtooth', 0, 0.05); toast('💡 Power restored.', 'info', 2500); }
+}
+
+// ============================================================
+// THE WATCHER (Night 3): cover the webcam before it sees you
+// ============================================================
+function startWatcher() {
+    if (State.watcher || State.phase !== 'playing') return;
+    const c = $('#cam-light');
+    c.classList.remove('hidden');
+    c.classList.add('watching');
+    Sounds.sting();
+    const ms = Math.max(3500, DIFFICULTY[State.difficulty].react * 0.9);
+    State.watcher = { timer: setTimeout(() => watcherSaw(), ms) };
+    toast(`📷 Your webcam just turned on. <b>Cover it!</b><br><small>Click <b>● CAM</b>, press <b>C</b>, or type <b>camoff</b>. ${Math.round(ms / 1000)} seconds.</small>`, 'danger', ms);
+}
+function coverWebcam() {
+    if (!State.watcher) return false;
+    clearTimeout(State.watcher.timer);
+    State.watcher = null;
+    const c = $('#cam-light');
+    c.classList.add('hidden'); c.classList.remove('watching');
+    Sounds.lightSwitch();
+    unlock('unseen');
+    toast(pick(['You covered the camera. Something on the other side sighs.', 'Covered. The light keeps blinking under your thumb for a while.']), 'info', 3000);
+    return true;
+}
+function watcherSaw() {
+    if (!State.watcher) return;
+    State.watcher = null;
+    const c = $('#cam-light');
+    c.classList.add('hidden'); c.classList.remove('watching');
+    if (State.phase !== 'playing') return;
+    toast('👁 It saw you. It knows you\'re awake. It\'s coming.', 'danger', 4000);
+    whisper('found you');
+    State.timers.push(setTimeout(() => startVisitor(true), 5000 + rand(4000)));
+}
+$('#cam-light').addEventListener('click', (e) => { e.stopPropagation(); coverWebcam(); });
+document.addEventListener('keydown', (e) => {
+    if (State.phase !== 'playing' || !State.watcher) return;
+    const typing = e.target.matches && e.target.matches('input, textarea');
+    if (!typing && (e.key === 'c' || e.key === 'C')) coverWebcam();
+}, true);
+
 // Background sounds in the building: creaks, scratching in the walls, distant doors
 function scheduleAmbience() {
     State.timers.push(setTimeout(() => {
@@ -905,8 +1113,8 @@ let lastEvent = null;
 function scheduleEvent() {
     State.timers.push(setTimeout(() => {
         if (State.phase !== 'playing') return;
-        if (!State.minigameActive && !State.visitor && !State.lightsOff) {
-            const options = Object.keys(EVENTS).filter(e => e !== lastEvent && !(e === 'outage' && State.netDown) && (dread() > 0.3 || !LATE_EVENTS.includes(e)));
+        if (!State.minigameActive && !State.visitor && !State.lightsOff && !State.watcher) {
+            const options = Object.keys(EVENTS).filter(e => e !== lastEvent && !(e === 'outage' && State.netDown) && !(e === 'blackout' && State.blackout) && (dread() > 0.3 || !LATE_EVENTS.includes(e)));
             lastEvent = pick(options);
             EVENTS[lastEvent]();
         }
@@ -1065,7 +1273,44 @@ const INDEX_ROWS = shuffle([
     ['Lost Signals', SITES.signals, 'numbers station logs. bring a radio.'],
     ['💰 FREE BTC GENERATOR 💰', SITES.honeypot, '100% legit no virus'],
     ...shuffle(DEAD_POOL).slice(0, 3).map(([n, note], i) => [n, SITES.dead[i], note]),
+    ...(LEVEL_ID >= 2 ? [
+        ['Night Shift Logbook', SITES.logbook, 'guards of 1408 Calder. read before your first shift.'],
+        ['Elevator Diagnostics', SITES.elevator, 'car B status. <i>still</i> stuck.'],
+        ['Lost &amp; Found', SITES.lostfound, 'things left behind in the building.'],
+    ] : []),
 ]);
+
+Pages[SITES.logbook] = (raw) => `
+<div class="dw dw-logbook">
+  <h1>NIGHT SHIFT LOGBOOK</h1>
+  <p class="lb-sub">1408 Calder St · security desk · <i>do not remove from desk</i></p>
+  <div class="lb-entry"><b>Mon</b> — Caesar (days) left his notes for me again. Scrambled, as always. He shifts every letter forward by <b>${CONFIG.ROT}</b>. Says it keeps the tenants out of his business.</div>
+  <div class="lb-entry"><b>Tue</b> — elevator B stuck between 3 and 4. The lamp inside keeps blinking. Maintenance says it's "just a pattern".</div>
+  <div class="lb-entry"><b>Wed</b> — we don't say what it is out loud. Down here we just call it <b>"${CONFIG.ZIP_PASS}"</b>. If you see ${CONFIG.ZIP_PASS} on CAM 4, don't watch it for too long.</div>
+  <div class="lb-entry"><b>Thu</b> — someone's process keeps running on the desk PC. I can't kill it. ${raw ? '<!-- it hides from plain ps. -->' : ''}</div>
+  <div class="lb-entry"><b>Fri</b> — R. didn't come back from his round. Found his phone in the Lost &amp; Found. The photo's still on it.</div>
+  <div class="lb-entry torn"><b>Sat</b> — if you're reading this, the lights are your friend. turn them OFF. not on. OFF.</div>
+</div>`;
+Pages[SITES.elevator] = () => `
+<div class="dw dw-elevator">
+  <h1>ELEVATOR DIAGNOSTICS · CAR B</h1>
+  <div class="ev-panel"><span class="ev-lamp"></span> <span class="mono">STATUS: STOPPED BETWEEN FLOORS 3-4 · DOORS: <b>OPEN</b> · LOAD: 0 kg ... 81 kg ... 0 kg</span></div>
+  <p>Cabin indicator lamp repeating pattern (short=. long=-, letters split by spaces):</p>
+  <p class="mono big ev-pattern">${has('morse') ? toMorse(segVal('morse')) : '... --- ...'}</p>
+  <p class="dim">${has('morse') ? `pattern tagged ${segLabel('morse')} by maintenance` : 'maintenance: "it is just SOS. it has always been SOS."'}</p>
+  <p class="dim">last call button pressed: floor 3, 03:12 AM. nobody was on floor 3.</p>
+</div>`;
+Pages[SITES.lostfound] = () => `
+<div class="dw dw-lost">
+  <h1>LOST &amp; FOUND</h1>
+  <p>Items left behind in 1408 Calder. Claim at the security desk. <i>The security desk is usually empty.</i></p>
+  <ul class="lf-list">
+    <li>🧤 one glove, wet</li>
+    <li>🔑 key ring, 14 keys, none fit any door here</li>
+    <li>📱 phone, cracked. Owner: R. (night guard). Last photo: <span class="mono">${CONFIG.PHOTO}</span> <div class="lf-photo" title="${CONFIG.PHOTO}"></div><small>the photo is mostly dark. the metadata isn't.</small></li>
+    <li>🧸 teddy bear, eyes removed</li>
+  </ul>
+</div>`;
 
 const nav = { history: [INDEX_URL], index: 0, token: 0 };
 const currentUrl = () => nav.history[nav.index];
@@ -1431,7 +1676,21 @@ const MAILS = [
         <p><small>by clicking you agree to absolutely everything</small></p>`
     },
     {
-        id: 'marta', from: 'old_marta', addr: 'marta@tenants.onyx', subject: 'are you the new one in 4C?', delay: 60,
+        id: 'dayguard', levels: [2], from: 'Caesar (day shift)', addr: 'caesar@1408calder.onyx', subject: 'handover', delay: 20,
+        body: () => `<p>New guy. Welcome to nights.</p>
+        <p>The <b>Cameras</b> 📹 are on your taskbar. It always comes up from the basement: CAM 4, then the stairwell, then the hall. When you see it on the hall cam, it's about to be at your door. Lights off, then don't move.</p>
+        <p>My notes are in the logbook. You'll figure out how to read them.</p>
+        <p>— Caesar</p>`
+    },
+    {
+        id: 'marta3', levels: [3], from: 'old_marta', addr: 'marta@tenants.onyx', subject: 'it learned', delay: 40,
+        body: () => `<p>It found your door, didn't it. It's been standing in the hall all evening.</p>
+        <p>The power in this building goes out when it's close. Your flashlight still works. Find the breaker: <code>breaker</code> on your terminal, the super set that up years ago.</p>
+        <p>And if your camera light comes on, <b>cover it</b>. Click it, press <b>C</b>, or type <code>camoff</code>. Don't let it look at you.</p>
+        <p>— Marta</p>`
+    },
+    {
+        id: 'marta', levels: [1, 3], from: 'old_marta', addr: 'marta@tenants.onyx', subject: 'are you the new one in 4C?', delay: 60,
         body: () => `<p>I saw your light on. Nobody keeps their light on in this building after dark.</p>
         <p>When you hear the steps, switch it off (press <b>L</b>). Then stay perfectly still until they leave. Don't touch the mouse. Don't touch the keys. I mean it.</p>
         <p>— Marta</p>`
@@ -1444,7 +1703,7 @@ const MAILS = [
 const mailState = { delivered: [], read: new Set(), selected: null };
 
 function deliverMail() {
-    MAILS.forEach(m => {
+    MAILS.filter(m => !m.levels || m.levels.includes(LEVEL_ID)).forEach(m => {
         State.timers.push(setTimeout(() => {
             if (State.phase !== 'playing') return;
             mailState.delivered.unshift(m);
@@ -1514,6 +1773,18 @@ const FS = {
 if (has('root')) FS[CONFIG.ROOT_FILE] = { root: true, content: () => `-----BEGIN SIGMA SEGMENT-----\n${segLabel('root')}: ${segVal('root')}\n-----END SIGMA SEGMENT-----`, onRead: () => findBy('root') };
 else FS[CONFIG.ROOT_FILE.replace('.key', '.bak')] = { root: true, content: () => '(empty. someone got here first.)' };
 if (has('vault')) FS['/home/operator/vault.lock'] = { content: () => 'VAULT v2 — encrypted. use: unlock vault.lock <pin>\n' + hex(48) };
+FS['/opt'] = { dir: true };
+FS['/opt/badge'] = { dir: true };
+if (LEVEL_ID >= 2) {
+    FS['/opt/badge/badge.bin'] = { content: () => BADGE_BIN };
+    FS['/home/operator/intercepted.txt'] = { content: () => rotate(has('rot') ? `caesar here. the piece you want is ${segLabel('rot').toLowerCase()} ${segVal('rot')}. burn this.` : 'caesar here. nothing for you this time. burn this.', CONFIG.ROT) };
+    FS['/home/operator/evidence.zip'] = { content: () => 'PK\u0003\u0004 [encrypted archive: 1 file, "piece.txt"]\nuse: unzip evidence.zip <password>' };
+}
+const BADGE_STRINGS = () => ['ELF', 'libc.so.6', 'badge_reader v1.2 (c) 1998', 'door_override_4C', has('strings') ? `${segLabel('strings')}=${segVal('strings')}` : 'SEG=<wiped>', 'DO NOT LET IT IN', 'GCC: 2.95'];
+const BADGE_BIN = (() => {
+    const junk = (n) => Array.from({ length: n }, () => '▒░▓█¤§¶ÆØ×þ¿¡'[rand(13)]).join('');
+    return BADGE_STRINGS().map(t => junk(40 + rand(80)) + t.split('').map(c => rand(3) ? c : junk(1)).join('')).join('') + junk(60);
+})();
 const SYSLOG = (() => {
     const procs = ['kernel', 'systemd', 'cron', 'sshd', 'netd', 'onyx-relay', 'dbus', 'audit', 'udev'];
     const msgs = ['buffer flushed', 'heartbeat ok', 'link up', 'link down', 'retrying handshake', 'cache miss', 'error: timeout', 'watchdog ping', 'session opened', 'session closed', 'error: checksum mismatch', 'motion sensor: hallway', 'door sensor: 4C idle', 'segfault in libnothing.so'];
@@ -1588,6 +1859,16 @@ const MAN = {
     head: 'head <file>: first 10 lines.', tail: 'tail <file>: last 10 lines.', wc: 'wc <file>: count lines.',
     unlock: 'unlock <file> <pin>: open an encrypted vault file.',
     open: 'open <address>: open an address in the browser.',
+    rot: 'rot <n> <file|text>: undo a Caesar shift of n letters (each letter moved back by n).',
+    strings: 'strings <file>: print the human-readable text hidden inside a binary file.',
+    unzip: 'unzip <file.zip> <password>: open an encrypted archive.',
+    morse: 'morse <pattern>: decode morse code. Letters split by spaces, words by /.',
+    ps: 'ps [-a]: list processes. Without -a you only see your own.',
+    kill: 'kill <pid>: stop a process. Not everything wants to be stopped.',
+    exif: 'exif <photo>: read a photo\'s metadata (camera, time, place, comments).',
+    breaker: 'breaker: remotely reset the building\'s tripped breaker when the power goes out.',
+    camoff: 'camoff: cover the webcam (same as pressing C or clicking the CAM light).',
+    cams: 'cams: open the security cameras.',
 };
 
 const COMMANDS = {
@@ -1607,7 +1888,12 @@ const COMMANDS = {
 <span class="accent">system</span>
   <b>ls</b> [-a] [dir]  <b>cd</b>  <b>cat</b>  <b>pwd</b>  <b>sudo</b>  <b>whoami</b>  <b>clear</b>  <b>history</b>
   <b>time</b>  <b>lights</b>  <b>status</b>  <b>neofetch</b>  <b>man</b> &lt;cmd&gt;
-  <b>hint</b>               ask for help (-20 min)`),
+  <b>hint</b>               ask for help (-20 min)${LEVEL_ID >= 2 ? `
+<span class="accent">night shift</span>
+  <b>rot</b> &lt;n&gt; &lt;file&gt;  undo a letter shift   <b>morse</b> &lt;pattern&gt;   decode morse
+  <b>strings</b> &lt;file&gt;    readable text in a binary   <b>unzip</b> &lt;zip&gt; &lt;pass&gt;
+  <b>exif</b> &lt;photo&gt;      photo metadata   <b>ps</b> [-a]   <b>kill</b> &lt;pid&gt;   <b>cams</b>` : ''}${LEVEL.power ? `
+  <b>breaker</b>            reset the power   <b>camoff</b>   cover the webcam` : ''}`),
     man: (args) => termText(MAN[args[0]] || (args[0] ? `No manual entry for ${args[0]}` : 'What manual page do you want?'), MAN[args[0]] ? '' : 'err'),
     ls: (args) => {
         const all = args.some(a => a.startsWith('-') && a.includes('a'));
@@ -1689,6 +1975,68 @@ const COMMANDS = {
         });
     },
     echo: (args) => termText(args.join(' ')),
+    rot: (args) => {
+        const n = parseInt(args[0], 10);
+        if (isNaN(n) || !args[1]) return termText('usage: rot <n> <file|text>', 'err');
+        const f = resolvePath(args[1]);
+        const text = FS[f] && !FS[f].dir ? FS[f].content() : args.slice(1).join(' ');
+        // shifting forward by N means you undo it by going back N
+        const out = rotate(text, -n);
+        termText(out);
+        if (has('rot') && out.includes(segVal('rot'))) { findBy('rot'); unlock('caesar'); }
+    },
+    strings: (args) => {
+        const f = resolvePath(args[0] || '');
+        if (!FS[f] || FS[f].dir) return termText(`strings: '${args[0] || ''}': No such file`, 'err');
+        if (f !== '/opt/badge/badge.bin') return termText(FS[f].content());
+        termSlow([['scanning for printable runs >= 3...', 'dim'], ...BADGE_STRINGS().map(t => [t, t.startsWith('SEG') ? 'warn' : ''])], 160, () => findBy('strings'));
+    },
+    unzip: (args) => {
+        const [file, pass] = args;
+        if (!file || !FS[resolvePath(file)] || !file.includes('evidence')) return termText(`unzip: cannot find ${file || 'archive'}`, 'err');
+        if (!pass) return termText('unzip: evidence.zip is encrypted. usage: unzip evidence.zip <password>', 'err');
+        termSlow([['inflating: piece.txt', 'dim']], 600, () => {
+            if (pass.toLowerCase() !== CONFIG.ZIP_PASS) { Sounds.error(); return termText('unzip: incorrect password. (what do the guards call it?)', 'err'); }
+            termText(has('zip') ? `piece.txt:\n${segLabel('zip')}: ${segVal('zip')}\n\nwe all saw it on CAM 4. we all said nothing.` : 'piece.txt:\n(empty)', 'accent');
+            findBy('zip');
+        });
+    },
+    morse: (args) => {
+        if (!args.length) return termText('usage: morse <pattern>   e.g. morse .- -...', 'err');
+        const rev = Object.fromEntries(Object.entries(MORSE).map(([k, v]) => [v, k]));
+        Object.assign(rev, { '...': 's', '---': 'o' });
+        const out = args.join(' ').split(/\s+/).map(c => c === '/' ? ' ' : (rev[c] ?? '?')).join('');
+        termText(out, 'accent');
+        if (has('morse') && out.includes(segVal('morse'))) findBy('morse');
+    },
+    ps: (args) => {
+        const all = args.some(a => /^-?a/.test(a) || a === 'aux');
+        const rows = [['PID', 'USER', 'COMMAND'], [1, 'root', 'init'], [212, 'root', 'onyx-relay --circuits 3'], [877, 'operator', 'sigsh'], [880, 'operator', 'onyx-browser'], [901, 'operator', 'notes']];
+        if (all) rows.push([44, 'root', 'kworker/0:2'], [CONFIG.WATCHER_PID, '???', has('ps') ? `watcher --tty=none --seg=${segVal('ps')} --tag=${segLabel('ps')}` : 'watcher --tty=none --watching=you'], [666, 'nobody', 'sleep infinity']);
+        termText(rows.map(r => `${String(r[0]).padStart(5)}  ${String(r[1]).padEnd(9)} ${r[2]}`).join('\n'));
+        if (all) findBy('ps');
+        else termText('(showing your processes only)', 'dim');
+    },
+    kill: (args) => {
+        if (String(args[0]) === String(CONFIG.WATCHER_PID)) {
+            termSlow([[`kill ${args[0]}: operation not permitted`, 'err'], ['...', 'dim'], ['it noticed.', 'ghost']], 700, () => scheduleVisitor(14));
+        } else termText(`kill: (${args[0] || '?'}) - no such process`, 'err');
+    },
+    exif: (args) => {
+        const a = (args[0] || '').toLowerCase();
+        if (!a) return termText('usage: exif <photo>', 'err');
+        if (!a.includes(CONFIG.PHOTO.toLowerCase().replace('.jpg', ''))) return termText(`exif: ${args[0]}: no such photo`, 'err');
+        termSlow([[`fetching ${CONFIG.PHOTO} from Lost & Found...`, 'dim'],
+            [`Make: Calder-Phone  Model: R-guard\nDateTime: Dec 03 03:12:44\nGPS: stairwell B, 1408 Calder St\nExposure: 1/4s (too dark)\nComment: ${has('exif') ? `${segLabel('exif')} ${segVal('exif')}  -- if found, i didn't make it` : 'there is someone standing behind me in this one. zoom in.'}`]], 700, () => findBy('exif'));
+    },
+    breaker: () => {
+        if (!State.blackout) return termText('breaker: all circuits on. for now.', 'dim');
+        if (State.blackout.fixing) return termText('breaker: already resetting...', 'err');
+        State.blackout.fixing = true;
+        termSlow([['locating breaker panel (basement, B-7)...', 'dim'], ['remote relay: engaging...', 'dim'], ['[###.......]', 'dim'], ['[######....]', 'dim'], ['[##########] circuit B-7 reset.', 'accent']], 1100, () => { endBlackout(); unlock('electrician'); });
+    },
+    camoff: () => { if (!coverWebcam()) termText('camoff: camera is already off.', 'dim'); },
+    cams: () => focusWindow('cams'),
     whoami: (args, asRoot) => termText(asRoot ? 'root' : 'operator'),
     date: () => termText(`${fmtNight()}. ${NIGHT_END - State.gameMinutes} minutes until dawn.`),
     time: () => COMMANDS.date(),
@@ -1711,7 +2059,7 @@ const COMMANDS = {
         termSlow(lines, 350);
     },
     netscan: () => {
-        const listed = [SITES.dollhouse, SITES.lastseen, SITES.tenants, SITES.signals, SITES.honeypot];
+        const listed = [SITES.dollhouse, SITES.lastseen, SITES.tenants, SITES.signals, SITES.honeypot, ...(LEVEL_ID >= 2 ? [SITES.logbook, SITES.elevator, SITES.lostfound] : [])];
         const lines = [['Σ netscan 0.9: probing hidden service directory...', 'dim'], ['[##########] 4096 descriptors sampled', 'dim']];
         listed.forEach(u => lines.push([`  UP        ${shortUrl(u)}   (listed)`]));
         SITES.dead.forEach(u => lines.push([`  DOWN      ${shortUrl(u)}   (listed)`, 'dim']));
@@ -1805,7 +2153,7 @@ function runCommand(parts, asRoot = false) {
     const [cmd, ...args] = parts;
     const fn = COMMANDS[cmd.toLowerCase()];
     if (!fn) return termText(`sigsh: command not found: ${cmd}`, 'err');
-    if (State.netDown && ['netscan', 'nmap', 'curl', 'wget', 'ping', 'open'].includes(cmd.toLowerCase())) return termText(`${cmd}: network unreachable (no circuits available)`, 'err');
+    if (State.netDown && ['netscan', 'nmap', 'curl', 'wget', 'ping', 'open', 'exif'].includes(cmd.toLowerCase())) return termText(`${cmd}: network unreachable (no circuits available)`, 'err');
     fn(args, asRoot);
 }
 
@@ -1984,7 +2332,8 @@ els.verify.btn.onclick = verifyAttempt;
 els.verify.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyAttempt(); });
 
 function stopTimers() {
-    document.body.classList.remove('playing');
+    document.body.classList.remove('playing', 'blackout');
+    if (State.watcher) { clearTimeout(State.watcher.timer); State.watcher = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
     State.timers.forEach(t => { clearInterval(t); clearTimeout(t); });
     State.timers = [];
@@ -2019,11 +2368,19 @@ function winGame() {
     if (State.gameMinutes >= 29 * 60) unlock('dawn');
     if (State.hintsUsed === 0) unlock('bigbrain');
     if (State.difficulty === 'sigma') unlock('grindset');
+    if (LEVEL_ID === 2) unlock('night2');
+    if (LEVEL_ID === 3) unlock('night3');
+    Store.set('nightsBeaten', Math.max(NIGHTS_BEATEN, LEVEL_ID));
+    $('#win-overlay p').innerText = LEVEL.win;
+    const next = $('#next-night-btn');
+    next.classList.toggle('hidden', LEVEL_ID >= 3);
+    next.innerText = LEVEL_ID < 3 ? `${LEVELS[LEVEL_ID + 1].tag}: ${LEVELS[LEVEL_ID + 1].title} →` : '';
+    next.onclick = () => { location.search = '?night=' + (LEVEL_ID + 1); };
     const { parts, total, rank } = computeScore(elapsed);
     if (rank === 'Σ') unlock('sigma_rank');
 
     const board = Store.get('leaderboard', []);
-    board.push({ score: total, rank, time: Math.round(elapsed), diff: DIFFICULTY[State.difficulty].label, at: Date.now() });
+    board.push({ score: total, rank, time: Math.round(elapsed), diff: `N${LEVEL_ID} · ${DIFFICULTY[State.difficulty].label}`, at: Date.now() });
     board.sort((a, b) => b.score - a.score);
     Store.set('leaderboard', board.slice(0, 5));
 

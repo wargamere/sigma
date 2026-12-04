@@ -9,6 +9,17 @@ dark net, your inbox and your own filesystem. Find them, join them, `decrypt` th
 
 Something walks the halls of this building at night. When you hear footsteps, **turn off your lights (L)** and **don't move**.
 
+### Three nights
+Beat a night to unlock the next one. Same core loop every time (find 6 pieces, decrypt, verify, survive), but each night
+hides the key in new ways and adds a new threat.
+- **Night 1: Apartment 4C**: the original night.
+- **Night 2: The Night Shift**: you're the night guard downstairs. Seven new hiding methods (writing on a basement wall you
+  have to enhance on camera, a Caesar-shifted note, text buried in badge-reader firmware, a password-locked zip, an
+  elevator lamp blinking morse, a process hiding from `ps`, a photo's metadata) plus **security cameras**: watch it climb
+  from the basement to your door.
+- **Night 3: Last Light**: back in 4C with a mix of old and new methods, cameras, **blackouts** where you only see what
+  your flashlight points at (`breaker` fixes it), and **the Watcher**: when your webcam turns on, cover it fast or it comes.
+
 ### Features
 - **Different every night**: 6 of 9 hiding methods are picked at random each run and shuffled into a random key order
   (dollhouse attic, redacted case file, backwards email, root-only file, numbers-station broadcast, unlisted site's source,
